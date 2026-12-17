@@ -1,23 +1,35 @@
 """BLITZ FastAPI application.
 
-M2 scope: Supabase JWT authentication, PostgreSQL-backed profile/device/
-conversation/message/memory APIs. No LLM responses, agents, scheduler or
-Android code.
+M3 scope: Supabase JWT authentication, PostgreSQL-backed data APIs, and the
+first AI conversation engine (Chief agent, Gemini/Groq providers, memory
+retrieval, SSE streaming). No Android, scheduler or autonomous execution.
 """
 
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 
 from app import APP_VERSION
+from app.agents import Chief
 from app.config import Settings, get_settings
 from app.db import Database
 from app.errors import register_exception_handlers
+from app.llm import ProviderRouter, build_provider_router
 from app.middleware import register_middlewares
 from app.rate_limit import InMemoryFixedWindowRateLimiter, RateLimiter
-from app.routers import conversations, devices, identity, memories, messages, system
+from app.routers import (
+    chat,
+    conversations,
+    devices,
+    identity,
+    memories,
+    messages,
+    system,
+)
+from app.services import ChatService, ContextBuilder, MemoryService
 
 logger = logging.getLogger("blitz.api")
 
@@ -30,6 +42,7 @@ def create_app(
     settings: Settings | None = None,
     database: Database | None = None,
     rate_limiter: RateLimiter | None = None,
+    llm_router: ProviderRouter | None = None,
 ) -> FastAPI:
     """Application factory.
 
@@ -56,11 +69,42 @@ def create_app(
             resolved.max_request_body_bytes if resolved else DEFAULT_MAX_BODY_BYTES
         )
 
+        http_client: httpx.AsyncClient | None = None
+        provider_router = llm_router
+        if resolved is not None and provider_router is None:
+            http_client = httpx.AsyncClient()
+            provider_router = build_provider_router(resolved, http_client)
+        app.state.llm_router = provider_router
+
+        memory_service = MemoryService(resolved) if resolved is not None else None
+        app.state.memory_service = memory_service
+        if resolved is not None and memory_service is not None and provider_router is not None:
+            app.state.chat_service = ChatService(
+                db=db,
+                chief=Chief(
+                    provider_router,
+                    temperature=resolved.llm_temperature,
+                    max_output_tokens=resolved.llm_max_output_tokens,
+                    timeout_seconds=resolved.llm_timeout_seconds,
+                ),
+                memory=memory_service,
+                context_builder=ContextBuilder(
+                    max_messages=resolved.context_max_messages,
+                    token_budget=resolved.context_token_budget,
+                    chars_per_token=resolved.context_chars_per_token,
+                ),
+                settings=resolved,
+            )
+        else:
+            app.state.chat_service = None
+
         await db.start()
         try:
             yield
         finally:
             await db.close()
+            if http_client is not None:
+                await http_client.aclose()
 
     app = FastAPI(
         title="BLITZ API",
@@ -82,6 +126,7 @@ def create_app(
     app.include_router(devices.router)
     app.include_router(conversations.router)
     app.include_router(messages.router)
+    app.include_router(chat.router)
     app.include_router(memories.router)
     return app
 

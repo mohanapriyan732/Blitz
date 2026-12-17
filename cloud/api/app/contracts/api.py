@@ -119,7 +119,49 @@ class MessageResponse(ContractModel):
     provider: str | None = None
     model: str | None = None
     token_count: int | None = None
+    reply_to_message_id: uuid.UUID | None = None
     created_at: datetime
+
+
+class ChatRequest(ContractModel):
+    content: str = Field(min_length=1, max_length=8_000)
+    client_message_id: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class UsageResponse(ContractModel):
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+
+
+class ChatResponse(ContractModel):
+    user_message: MessageResponse
+    assistant_message: MessageResponse
+    provider: str
+    model: str
+    intent: str | None = None
+    usage: UsageResponse
+    replayed: bool = False
+
+
+class ChatStreamStart(ContractModel):
+    conversation_id: uuid.UUID
+    user_message_id: uuid.UUID
+
+
+class ChatStreamDelta(ContractModel):
+    text: str
+
+
+class ChatStreamDone(ContractModel):
+    assistant_message: MessageResponse
+    provider: str
+    model: str
+    usage: UsageResponse
+
+
+class ChatStreamError(ContractModel):
+    code: str
+    message: str
 
 
 # ---------------------------------------------------------------------------

@@ -132,6 +132,23 @@ Full template: `.env.example`. Essentials:
 
 Android will receive only `SUPABASE_URL` and the anon key.
 
+### AI providers (M3)
+
+- Set `GEMINI_API_KEY` and/or `GROQ_API_KEY` in `.env` (server only). A
+  provider without a key is skipped; with none configured, chat returns
+  `503 PROVIDER_UNAVAILABLE`.
+- `LLM_PROVIDER_ORDER` controls fallback order (default `gemini,groq`);
+  `GEMINI_MODEL` / `GROQ_MODEL` select models.
+- Timeouts, retries, cooldown, context size, memory limit and the daily quota
+  use the `LLM_*`, `CONTEXT_*` and `MEMORY_*` variables in `.env.example`.
+- Live smoke tests are skipped without keys and never print secrets:
+
+  ```powershell
+  pytest -m smoke
+  ```
+
+- Keys never ship in the Android app and are never committed.
+
 ## 6. Continuous integration
 
 | Workflow | Trigger paths | Steps |

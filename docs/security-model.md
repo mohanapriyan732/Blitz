@@ -182,6 +182,20 @@ Residual risk: an injected instruction may still influence the *content* of a
 response or a proposed plan. The controls limit it to proposals that require
 human approval for anything sensitive.
 
+M3 implementation notes:
+
+- `<user_memory>` and `<current_message>` blocks are sanitized so untrusted
+  text cannot close them, and memory is injected into the user turn - never
+  into the system instructions.
+- The Chief has no tool access in M3. Injected instructions can influence
+  prose only, not actions.
+- Auto-captured memory is a proposal validated by deterministic policy:
+  secrets, duplicates, non-durable kinds and oversized content are rejected;
+  provenance (`source_message_id`) is required.
+- Provider errors discard raw provider bodies; the usage ledger stores no
+  prompts or completions.
+- Streaming persists the assistant message only after a complete generation.
+
 ## 8. Input validation and output handling
 
 - All API input validated with Pydantic; unknown fields rejected.
@@ -225,6 +239,8 @@ Access to production logs is limited to operators.
 ## 11. Memory privacy and deletion
 
 - Memories are user-scoped by RLS and repository filters.
+- Secret-like content is rejected by the memory policy on both the automatic
+  (Chief proposal) and manual (API) paths.
 - The Memory agent only writes durable, non-secret facts; secret-like content
   is rejected.
 - Users can list, correct and delete memories from the Memory centre. Deletion
@@ -261,6 +277,12 @@ Access to production logs is limited to operators.
 - Prompt-injection fixtures: a malicious page/tool output must not cause a
   tool call outside the allowlist in agent tests.
 - Auth tests: expired/invalid/forged JWTs, wrong audience.
+- Provider tests (M3): HTTP status classification, malformed bodies, timeouts,
+  bounded retry/fallback, no fallback after streamed text, cooldown.
+- Chat tests (M3): cross-user conversation access, memory isolation in the
+  assembled context, delimiter injection, user-id-in-body rejection, quota
+  enforcement, provider failure without false assistant output, disconnect
+  without persistence, log redaction.
 - Dependency and secret scanning once CI exists.
 - A manual pre-beta security review checklist before any public release.
 

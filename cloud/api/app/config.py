@@ -18,6 +18,11 @@ def _float_env(name: str, default: float) -> float:
     return float(raw) if raw not in (None, "") else default
 
 
+def _csv_env(name: str, default: str) -> tuple[str, ...]:
+    raw = os.getenv(name, default)
+    return tuple(item.strip() for item in raw.split(",") if item.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     environment: str
@@ -41,6 +46,29 @@ class Settings:
     rate_limit_per_minute: int = 120
     max_request_body_bytes: int = 1_048_576
 
+    # AI providers (server-only keys). Order is the fallback order.
+    llm_provider_order: tuple[str, ...] = ("gemini", "groq")
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    llm_timeout_seconds: float = 30.0
+    llm_max_retries: int = 1
+    llm_retry_backoff_seconds: float = 0.25
+    llm_provider_cooldown_seconds: float = 60.0
+    llm_max_output_tokens: int = 1024
+    llm_temperature: float = 0.4
+    llm_daily_requests_per_user: int = 200
+
+    # Conversation context and memory.
+    context_max_messages: int = 20
+    context_token_budget: int = 6_000
+    context_chars_per_token: int = 4
+    memory_context_limit: int = 5
+    memory_auto_max_chars: int = 500
+
 
 def _required(value: str, name: str) -> str:
     if not value:
@@ -63,11 +91,7 @@ def get_settings() -> Settings:
         supabase_jwks_url=_required(jwks_url, "SUPABASE_JWKS_URL"),
         jwt_audience=os.getenv("SUPABASE_JWT_AUDIENCE", "authenticated"),
         jwt_issuer=_required(issuer, "SUPABASE_JWT_ISSUER"),
-        jwt_algorithms=tuple(
-            alg.strip()
-            for alg in os.getenv("SUPABASE_JWT_ALGORITHMS", "RS256,ES256").split(",")
-            if alg.strip()
-        ),
+        jwt_algorithms=_csv_env("SUPABASE_JWT_ALGORITHMS", "RS256,ES256"),
         jwt_leeway_seconds=_int_env("SUPABASE_JWT_LEEWAY_SECONDS", 10),
         database_url=os.getenv("DATABASE_URL", ""),
         db_pool_min_size=_int_env("DB_POOL_MIN_SIZE", 1),
@@ -78,4 +102,25 @@ def get_settings() -> Settings:
         db_retry_seconds=_float_env("DB_RETRY_SECONDS", 5.0),
         rate_limit_per_minute=_int_env("RATE_LIMIT_PER_MINUTE", 120),
         max_request_body_bytes=_int_env("MAX_REQUEST_BODY_BYTES", 1_048_576),
+        llm_provider_order=_csv_env("LLM_PROVIDER_ORDER", "gemini,groq"),
+        gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+        gemini_base_url=os.getenv(
+            "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
+        ),
+        groq_api_key=os.getenv("GROQ_API_KEY", ""),
+        groq_model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
+        groq_base_url=os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
+        llm_timeout_seconds=_float_env("LLM_TIMEOUT_SECONDS", 30.0),
+        llm_max_retries=_int_env("LLM_MAX_RETRIES", 1),
+        llm_retry_backoff_seconds=_float_env("LLM_RETRY_BACKOFF_SECONDS", 0.25),
+        llm_provider_cooldown_seconds=_float_env("LLM_PROVIDER_COOLDOWN_SECONDS", 60.0),
+        llm_max_output_tokens=_int_env("LLM_MAX_OUTPUT_TOKENS", 1024),
+        llm_temperature=_float_env("LLM_TEMPERATURE", 0.4),
+        llm_daily_requests_per_user=_int_env("LLM_DAILY_REQUESTS_PER_USER", 200),
+        context_max_messages=_int_env("CONTEXT_MAX_MESSAGES", 20),
+        context_token_budget=_int_env("CONTEXT_TOKEN_BUDGET", 6_000),
+        context_chars_per_token=_int_env("CONTEXT_CHARS_PER_TOKEN", 4),
+        memory_context_limit=_int_env("MEMORY_CONTEXT_LIMIT", 5),
+        memory_auto_max_chars=_int_env("MEMORY_AUTO_MAX_CHARS", 500),
     )

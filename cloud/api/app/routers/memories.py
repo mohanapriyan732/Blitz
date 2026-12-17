@@ -6,10 +6,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Response
 
 from app.contracts import MemoryCreate, MemoryResponse, Page
-from app.deps import CurrentUser, DatabaseDep, PaginationDep
-from app.errors import not_found
+from app.deps import CurrentUser, DatabaseDep, MemoryServiceDep, PaginationDep
+from app.errors import ApiError, ErrorCode, not_found
 from app.rate_limit import enforce_rate_limit
 from app.repositories import memories
+from app.services.memory import MemoryRejected
 
 router = APIRouter(
     prefix="/v1/memories", tags=["memories"], dependencies=[Depends(enforce_rate_limit)]
@@ -20,10 +21,14 @@ MemoryKind = Literal["preference", "fact", "episodic", "instruction"]
 
 @router.post("", response_model=MemoryResponse, status_code=201)
 async def create_memory(
-    payload: MemoryCreate, user: CurrentUser, db: DatabaseDep
+    payload: MemoryCreate, user: CurrentUser, db: DatabaseDep, service: MemoryServiceDep
 ) -> MemoryResponse:
+    """Create a memory through the policy service (secrets are rejected)."""
     async with db.connection() as conn:
-        return await memories.create(conn, user.id, payload)
+        try:
+            return await service.create_manual(conn, user.id, payload)
+        except MemoryRejected as exc:
+            raise ApiError(422, ErrorCode.VALIDATION_ERROR, str(exc)) from exc
 
 
 @router.get("", response_model=Page[MemoryResponse])

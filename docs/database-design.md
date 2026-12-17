@@ -135,6 +135,7 @@ One user may have many devices. Device commands target a specific device.
 | `client_message_id` | text | UQ `(conversation_id, client_message_id)` partial - retry dedupe |
 | `provider`, `model` | text | which model produced an assistant message |
 | `token_count` | integer | |
+| `reply_to_message_id` | uuid NULL FK messages | assistant replies: the user message answered; UQ `(conversation_id, reply_to_message_id)` partial |
 | `created_at` | timestamptz | immutable |
 
 Messages are immutable. Edits are new messages; deletions are user-initiated
@@ -156,6 +157,7 @@ via API and cascade only where policy allows.
 | `source` | text NOT NULL | CHECK conversation/manual/tool/import |
 | `source_message_id` | uuid FK messages SET NULL | provenance |
 | `metadata` | jsonb NOT NULL DEFAULT `'{}'` | embedding model, tags |
+| `content_tsv` | tsvector generated | keyword search (M3); GIN indexed |
 | `last_accessed_at` | timestamptz | |
 | `deleted_at` | timestamptz | soft delete; excluded from retrieval |
 | `created_at`, `updated_at` | timestamptz | |
@@ -579,7 +581,7 @@ create policy tool_audit_logs_select_own
 | notifications | own | mark read via API | |
 | integrations | own | OAuth flow / revoke via API | |
 | integration_credentials | **none** | none | service role only |
-| provider_usage | own aggregated view only | none | raw rows server-only or summarized |
+| provider_usage | none (aggregate view later) | none | service role only in M3 |
 
 ### 4.5 RLS verification
 

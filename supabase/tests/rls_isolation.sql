@@ -89,6 +89,9 @@ insert into public.memories (id, user_id, kind, content, source) values
   ('aaaaaaaa-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', 'preference', 'Alice prefers tea', 'manual'),
   ('bbbbbbbb-0000-4000-8000-000000000003', '22222222-2222-4222-8222-222222222222', 'fact', 'Bob works at Acme', 'manual');
 
+insert into public.provider_usage (user_id, provider, model, task_class, status) values
+  ('11111111-1111-4111-8111-111111111111', 'fake', 'fake-model', 'chat', 'succeeded');
+
 -- ---------------------------------------------------------------------------
 -- Alice: sees only her rows.
 -- ---------------------------------------------------------------------------
@@ -108,6 +111,7 @@ select blitz_test.assert((select count(*) from public.devices where user_id = '2
 select blitz_test.assert((select count(*) from public.conversations where user_id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob conversations');
 select blitz_test.assert((select count(*) from public.messages where user_id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob messages');
 select blitz_test.assert((select count(*) from public.memories where user_id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob memories');
+select blitz_test.assert((select count(*) from public.provider_usage) = 0, 'Alice cannot read provider usage');
 
 -- Direct client writes are denied by RLS (no write policies).
 select blitz_test.expect_error(
@@ -167,6 +171,7 @@ select blitz_test.assert((select count(*) from public.devices) = 0, 'anon sees n
 select blitz_test.assert((select count(*) from public.conversations) = 0, 'anon sees no conversations');
 select blitz_test.assert((select count(*) from public.messages) = 0, 'anon sees no messages');
 select blitz_test.assert((select count(*) from public.memories) = 0, 'anon sees no memories');
+select blitz_test.assert((select count(*) from public.provider_usage) = 0, 'anon sees no provider usage');
 
 reset role;
 
@@ -177,6 +182,7 @@ set role service_role;
 
 select blitz_test.assert((select count(*) from public.profiles) = 2, 'service_role sees all profiles (ownership must be enforced in code)');
 select blitz_test.assert((select count(*) from public.conversations) = 2, 'service_role sees all conversations (ownership must be enforced in code)');
+select blitz_test.assert((select count(*) from public.provider_usage) = 1, 'service_role can read provider usage');
 
 reset role;
 

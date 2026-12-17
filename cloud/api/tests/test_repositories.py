@@ -8,7 +8,15 @@ import asyncpg
 import pytest
 
 from app.contracts import ConversationCreate, DeviceCreate, MemoryCreate
-from app.repositories import conversations, devices, memories, messages, profiles
+from app.llm import LLMUsage, ProviderAttempt
+from app.repositories import (
+    conversations,
+    devices,
+    memories,
+    messages,
+    profiles,
+    provider_usage,
+)
 
 
 async def test_profile_lookup_is_scoped_to_the_given_user(db, users):
@@ -165,3 +173,43 @@ async def test_memories_filter_paginate_and_soft_delete(db, users):
         assert len(active) == 2
         row = await conn.fetchrow("select deleted_at from public.memories where id = $1", target.id)
         assert row["deleted_at"] is not None
+
+
+async def test_provider_usage_ledger_and_quota_count(db, users):
+    async with db.connection() as conn:
+        await provider_usage.record_attempts(
+            conn,
+            users["alice"],
+            [
+                ProviderAttempt(
+                    provider="fake",
+                    model="m",
+                    status="succeeded",
+                    latency_ms=10,
+                    usage=LLMUsage(input_tokens=3, output_tokens=2),
+                ),
+                ProviderAttempt(
+                    provider="other",
+                    model="m2",
+                    status="failed",
+                    latency_ms=5,
+                    error_code="timeout",
+                ),
+            ],
+        )
+        await provider_usage.record_failure(
+            conn,
+            users["alice"],
+            provider="fake",
+            model="m",
+            task_class="chat",
+            error_code="rate_limited",
+        )
+
+        assert await provider_usage.count_succeeded_today(conn, users["alice"]) == 1
+        assert await provider_usage.count_succeeded_today(conn, users["bob"]) == 0
+        succeeded = await conn.fetchrow(
+            "select tokens_in, tokens_out from provider_usage where status = 'succeeded'"
+        )
+        assert succeeded["tokens_in"] == 3
+        assert succeeded["tokens_out"] == 2

@@ -102,7 +102,7 @@ flowchart LR
 |---|---|---|
 | Android app | Kotlin, Jetpack Compose | Voice/text UI, local device actions, offline cache, push handling |
 | Cloud API | Python, FastAPI | Authenticated user APIs, agent invocation, tool gateway |
-| Agent runtime | LangGraph | Structured routing and multi-agent orchestration |
+| Agent runtime | LangGraph (planned); typed service pipeline in M3 | Structured routing and multi-agent orchestration |
 | Database | Supabase PostgreSQL | Users, conversations, memory, automations, jobs, executions, audit |
 | Auth | Supabase Auth | User identity, JWT issuance, OAuth for integrations |
 | Scheduler | Supabase Cron (pg_cron) + SQL functions | Claim due jobs atomically and dispatch bounded steps |
@@ -242,6 +242,44 @@ Offline: the Android app can create local alarms/reminders directly from Room
 and sync later. Cloud-requested device commands expire (`expires_at`) and fail
 cleanly if the device is unreachable.
 
+### 5.4 Conversation engine (M3)
+
+The implemented path is a typed service pipeline, not yet a multi-agent graph:
+
+```mermaid
+sequenceDiagram
+    participant A as Android
+    participant F as FastAPI
+    participant D as PostgreSQL
+    participant C as Chief
+    participant P as Provider router
+    participant G as Gemini / Groq
+
+    A->>F: POST /v1/conversations/{id}/chat[/stream]
+    F->>F: verify JWT
+    F->>D: conversation ownership
+    F->>D: persist user message (idempotent)
+    F->>D: quota check (provider_usage)
+    F->>D: recent history + keyword memories
+    F->>C: assembled context
+    C->>P: one LLM request
+    P->>G: generate (fallback bounded)
+    G-->>P: text + usage
+    P-->>C: response
+    C-->>F: structured answer
+    F->>D: persist assistant reply + usage
+    F-->>A: JSON, or SSE start/delta/done
+```
+
+- Memory retrieval is one indexed full-text query per turn (no AI call);
+  embeddings are not used yet.
+- The Chief has no tools and cannot claim an action happened.
+- Streaming is real provider streaming exposed as SSE
+  (`start → delta* → done | error`). The assistant message is persisted only
+  after the stream completes; a replayed `client_message_id` returns the
+  stored reply without another LLM call.
+- LangGraph arrives with the multi-node graph (M4+); see decision A11.
+
 ## 6. Trust boundaries
 
 1. **Android client** - untrusted. All input is validated server-side; RLS
@@ -273,6 +311,7 @@ cleanly if the device is unreachable.
 | A8 | Append-only audit of tool use | Accountability and debugging | Storage growth; retention policy needed |
 | A9 | UTC timestamps + IANA timezone per user | Correct scheduling across DST and devices | Timezone conversion concentrated in scheduler code |
 | A10 | Monorepo | Shared contracts, one review surface, atomic changes | Needs path-scoped CI later |
+| A11 | Introduce LangGraph only when multiple agent nodes exist | One agent in M3 needs no graph framework; fewer dependencies to secure | The graph design remains the target; M3 ships a typed service pipeline that the graph will call |
 
 ## 8. Monorepo layout
 

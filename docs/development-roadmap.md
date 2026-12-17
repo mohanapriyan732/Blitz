@@ -1,6 +1,6 @@
 # BLITZ Development Roadmap
 
-Status: M2 complete (backend data foundation). Awaiting review before M3.
+Status: M3 complete (AI brain and conversation engine). Awaiting review before M4.
 Related: [Architecture](./architecture.md) · [Execution engine](./execution-engine.md)
 
 ---
@@ -310,21 +310,19 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **the agent graph and conversation core** (pending review).
+Next: **M4 - durable execution engine** (pending review).
 
-M2 outcome (backend data foundation):
+M3 outcome (AI brain and conversation engine):
 
-- asyncpg pool with lazy recovery, timeouts, pooler-safe statement cache and
-  503 degradation; database diagnostics endpoint.
-- Repositories for profiles, devices, conversations, messages and memories,
-  each explicitly scoped by the verified JWT user id.
-- 13 versioned REST endpoints with typed contracts, one error envelope,
-  pagination limits, body limits and single-use idempotent message creation.
-- 74 tests executed against real PostgreSQL 16 (pgserver), including
-  two-user isolation, invalid JWT, pagination, soft-delete, transaction
-  rollback and database-unavailable cases.
+- Provider-independent `LLMProvider` with Gemini and Groq httpx adapters, a
+  bounded fallback router, typed error classification and a usage ledger.
+- Chief agent with structured intent output, memory proposals and no tool
+  access.
+- Context builder with history window, token budget and untrusted-content
+  delimiters; keyword-ranked memory retrieval and policy-validated capture.
+- `/chat` (JSON) and `/chat/stream` (SSE) with idempotent retries, quota
+  enforcement and no persistence of incomplete assistant responses.
 
-Next preview: `LLMProvider` abstraction (Gemini/Groq adapters), the Chief
-direct route, LangGraph routing, memory retrieval/write with embeddings, and
-streaming or incremental message delivery. Android, the scheduler and the
-execution engine remain out of scope.
+M4 preview: automations, scheduled jobs, workflow executions, approvals,
+device commands and the recovery semantics described in
+`docs/execution-engine.md`. Android remains out of scope until M5.

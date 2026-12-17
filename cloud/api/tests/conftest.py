@@ -11,6 +11,7 @@ import asyncio
 import os
 import uuid
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -27,6 +28,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from app.config import Settings
 from app.db import Database
 from app.main import create_app
+from tests.fakes import make_router
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MIGRATIONS_DIR = REPO_ROOT / "supabase" / "migrations"
@@ -275,3 +277,24 @@ async def client(app):
             transport=transport, base_url="http://testserver"
         ) as http_client:
             yield http_client
+
+
+@pytest.fixture
+def chat_client_factory(api_settings):
+    """Build an app + client with a scripted provider router."""
+
+    @asynccontextmanager
+    async def _factory(*providers, settings=None, rate_limiter=None):
+        app = create_app(
+            settings=settings or api_settings,
+            llm_router=make_router(*providers),
+            rate_limiter=rate_limiter,
+        )
+        async with LifespanManager(app):
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as http_client:
+                yield http_client
+
+    return _factory

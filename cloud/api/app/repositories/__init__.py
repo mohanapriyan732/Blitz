@@ -8,6 +8,20 @@ Rules enforced in every module:
 - Rows are mapped explicitly to contracts; raw records never leave.
 """
 
-from app.repositories import conversations, devices, memories, messages, profiles
+from app.repositories import (
+    conversations,
+    devices,
+    memories,
+    messages,
+    profiles,
+    provider_usage,
+)
 
-__all__ = ["conversations", "devices", "memories", "messages", "profiles"]
+__all__ = [
+    "conversations",
+    "devices",
+    "memories",
+    "messages",
+    "profiles",
+    "provider_usage",
+]

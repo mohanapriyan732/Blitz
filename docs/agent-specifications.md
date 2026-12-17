@@ -246,6 +246,15 @@ an error state, not a silent fallback.
 - Keeps responses concise; long work is delegated to a workflow and reported
   via notification.
 
+M3 implementation: `Chief.respond` makes one structured call and parses
+`ChiefOutput` (intent, needs_tools, optional memory candidate, response). A
+memory candidate is a proposal only - `MemoryService` re-validates it.
+Invalid JSON degrades to the raw text with intent `UNKNOWN` instead of
+spending a second call. `Chief.stream` is the plain-text streaming path:
+structured classification and natural token streaming conflict, so the
+streaming endpoint emits no intent metadata (documented limitation; a
+dedicated classifier returns when routing has consumers).
+
 ### 7.2 Planner
 
 - Produces a bounded, ordered plan using only tool names present in the tool
@@ -282,14 +291,15 @@ an error state, not a silent fallback.
 
 ### 7.5 Memory
 
-- Read: retrieves top-k relevant memories (embedding + recency + importance),
-  filters deleted rows, and returns a compact context block.
-- Write: only durable, user-relevant facts or explicit instructions.
-  Rejects secrets (API keys, passwords, tokens), one-off trivia, and content
-  copied from untrusted web pages.
-- Deduplicates near-identical memories and respects the user's memory
-  preferences.
-- Never exposes another user's memory; RLS plus repository scoping enforce it.
+- Read (M3): full-text keyword ranking over the caller's active memories
+  (`content_tsv` + GIN index), always filtered by `user_id` and
+  `deleted_at is null`. Embeddings are not used yet.
+- Write (M3): only through `MemoryService`. The Chief may propose at most one
+  durable preference/fact/instruction per turn. Deterministic policy rejects
+  secrets, low-importance or oversized candidates, non-durable kinds and exact
+  duplicates. API writes are `source='manual'`; auto-captured memories are
+  `source='conversation'` with message provenance.
+- Never exposes another user's memory; repository scoping plus RLS enforce it.
 
 ### 7.6 Executor
 
@@ -319,6 +329,10 @@ an error state, not a silent fallback.
   action approved. Human approval remains in `approval_requests`.
 
 ## 8. LangGraph graph design
+
+M3 status: LangGraph is not yet a dependency. The single-agent conversation
+pipeline lives in `app.services.chat`; the graph below is the target once
+routing has several nodes (decision A11 in architecture.md).
 
 ```mermaid
 flowchart LR
@@ -352,56 +366,51 @@ Graph rules:
 
 ## 9. Provider abstraction
 
+Implemented in `cloud/api/app/llm` (`base.py`, `errors.py`, `gemini.py`,
+`groq.py`, `router.py`):
+
 ```python
-from typing import Protocol, TypeVar
-from pydantic import BaseModel
-
-T = TypeVar("T", bound=BaseModel)
-
-class LLMRequest(BaseModel):
-    system: str | None = None
-    messages: list[dict[str, str]]      # role/content
-    temperature: float = 0.2
-    max_output_tokens: int = 2048
-    timeout_s: float = 30
-
-class LLMResponse(BaseModel):
-    text: str
-    provider: str
-    model: str
-    tokens_in: int
-    tokens_out: int
-    latency_ms: int
-
 class LLMProvider(Protocol):
     name: str
-    async def complete(self, request: LLMRequest) -> LLMResponse: ...
-    async def complete_structured(
-        self, request: LLMRequest, schema: type[T]
-    ) -> tuple[T, LLMResponse]: ...
-    async def health(self) -> "ProviderHealth": ...
+    model: str
+    async def generate(self, request: LLMRequest) -> LLMResponse: ...
+    def stream(self, request: LLMRequest) -> AsyncIterator[LLMChunk]: ...
+
+@dataclass(frozen=True)
+class LLMRequest:
+    messages: list[ChatMessage]
+    system: str | None = None
+    temperature: float = 0.4
+    max_output_tokens: int = 1024
+    timeout_seconds: float = 30.0
 ```
 
-Provider routing:
+`LLMChunk` carries streamed text, or a final `done=True` chunk with usage.
+`LLMResponse` carries text, provider, model, usage and latency.
 
-- `ProviderRouter.complete(task_class, request)` picks a provider from
-  configuration (`LLM_ROUTING_*` in `.env.example`), skipping providers that
-  are cooling down after errors or over quota.
-- Default split: Gemini for reasoning/planning/summaries, Groq for fast
-  extraction/classification. This is configuration, not code.
-- On rate limit or 5xx: retry once on the same provider with jitter, then fall
-  back to the next provider. On schema-validation failure: one repair prompt,
-  then fallback.
-- Every call writes `provider_usage` (tokens, latency, status) and counts
-  against the run budget.
-- Agents import only `LLMProvider`; no agent file may import a vendor SDK.
+Provider routing (M3):
+
+- Gemini and Groq are plain `httpx` adapters - no vendor SDK. Keys come from
+  server environment variables and are never logged.
+- `ProviderRouter` tries providers in `LLM_PROVIDER_ORDER`. Retryable errors
+  (timeout/5xx) get at most `LLM_MAX_RETRIES` retries with linear backoff.
+  Rate limits never retry in-request: the provider is cooled down and the next
+  one is tried.
+- Fallback happens only before any streamed text, so a client never receives
+  duplicated partial output.
+- Every attempt is reported as a `ProviderAttempt` and written to
+  `provider_usage`; token counts are stored only when the provider reported
+  them.
+- Errors are classified (rate limit, timeout, unavailable, auth, invalid
+  request, invalid response) and raw provider messages/bodies are discarded.
+- Agents import only `LLMProvider` types; no agent imports a vendor SDK.
 
 ## 10. Failure handling
 
 | Failure | Behavior |
 |---|---|
-| LLM timeout / rate limit | Provider fallback, bounded retries, then `PROVIDER_UNAVAILABLE` |
-| Invalid structured output | One repair attempt, then fail the node cleanly |
+| LLM timeout / rate limit | Provider fallback, bounded retries; API returns 504 / 429 / 503 with a safe code |
+| Invalid structured output | Chief falls back to raw text with intent `UNKNOWN` (no repair call) |
 | Tool validation error | Return error to planner loop (max 1 replan), else fail |
 | Tool permission denied | Terminal for that step; user is told |
 | Approval required | Pause workflow, notify user, resume after decision |
@@ -422,6 +431,12 @@ Nothing is swallowed.
 - **Tool gateway**: permission matrix, approval binding, idempotent replay.
 - **No live AI calls in CI.** A small manual smoke suite may hit real
   providers with tiny budgets and is never required for a merge.
+
+M3 executed: Gemini/Groq adapters against mocked HTTP, router retry/fallback/
+cooldown, Chief structured parsing and degradation, context ordering and
+budget trimming, memory retrieval/isolation/capture policy, and the chat API
+(idempotency, quota, provider failure, streaming sequence, mid-stream failure,
+client disconnect). Live smoke tests skip when no API key is configured.
 
 ## 12. Anti-patterns explicitly forbidden
 

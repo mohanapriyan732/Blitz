@@ -58,7 +58,8 @@ Blitz/
 | Architecture and design docs | Done (Phase 0) |
 | Database core schema + RLS | Done for profiles/devices/conversations/messages/memories (M1) |
 | FastAPI data layer | Async pool, repositories, 5 resource APIs, 74 tests (M2) |
-| Agent graph | Not started (M3) |
+| AI conversation engine | Chief agent, Gemini/Groq providers, memory retrieval, SSE chat (M3) |
+| Full multi-agent graph | Not started (later milestone) |
 | Durable execution engine | Not started (M4) |
 | Android app | Not started (M5) |
 | Integrations and approvals UI | Not started (M6) |
@@ -83,5 +84,5 @@ Android app or in source control.
 
 ## Next step
 
-M2 is complete. The next milestone (agent graph / conversation core) awaits
-review - see `docs/development-roadmap.md`.
+M3 is complete. The next milestone awaits review - see
+`docs/development-roadmap.md`.

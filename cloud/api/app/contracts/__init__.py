@@ -1,6 +1,12 @@
 """Typed cross-service contracts used by the API."""
 
 from app.contracts.api import (
+    ChatRequest,
+    ChatResponse,
+    ChatStreamDelta,
+    ChatStreamDone,
+    ChatStreamError,
+    ChatStreamStart,
     ConversationCreate,
     ConversationResponse,
     DatabaseHealthResponse,
@@ -17,9 +23,16 @@ from app.contracts.api import (
     Page,
     PaginationParams,
     ProfileResponse,
+    UsageResponse,
 )
 
 __all__ = [
+    "ChatRequest",
+    "ChatResponse",
+    "ChatStreamDelta",
+    "ChatStreamDone",
+    "ChatStreamError",
+    "ChatStreamStart",
     "ConversationCreate",
     "ConversationResponse",
     "DatabaseHealthResponse",
@@ -36,4 +49,5 @@ __all__ = [
     "Page",
     "PaginationParams",
     "ProfileResponse",
+    "UsageResponse",
 ]
