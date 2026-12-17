@@ -92,6 +92,27 @@ insert into public.memories (id, user_id, kind, content, source) values
 insert into public.provider_usage (user_id, provider, model, task_class, status) values
   ('11111111-1111-4111-8111-111111111111', 'fake', 'fake-model', 'chat', 'succeeded');
 
+insert into public.tool_permissions (user_id, tool_id, decision) values
+  ('11111111-1111-4111-8111-111111111111', 'system.get_current_time', 'allowed'),
+  ('22222222-2222-4222-8222-222222222222', 'system.get_current_time', 'allowed');
+
+insert into public.tool_execution_records
+  (user_id, request_id, tool_id, tool_version, argument_hash,
+   permission_decision, status, started_at, finished_at, duration_ms)
+values
+  ('11111111-1111-4111-8111-111111111111', gen_random_uuid(),
+   'system.get_current_time', '1.0.0', repeat('a', 64),
+   'allowed', 'succeeded', now(), now(), 1);
+
+insert into public.tool_audit_logs
+  (user_id, request_id, tool_id, tool_version, argument_hash,
+   permission_decision, approval_required, status, started_at, finished_at,
+   duration_ms)
+values
+  ('11111111-1111-4111-8111-111111111111', gen_random_uuid(),
+   'system.get_current_time', '1.0.0', repeat('a', 64),
+   'allowed', false, 'succeeded', now(), now(), 1);
+
 -- ---------------------------------------------------------------------------
 -- Alice: sees only her rows.
 -- ---------------------------------------------------------------------------
@@ -112,6 +133,15 @@ select blitz_test.assert((select count(*) from public.conversations where user_i
 select blitz_test.assert((select count(*) from public.messages where user_id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob messages');
 select blitz_test.assert((select count(*) from public.memories where user_id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob memories');
 select blitz_test.assert((select count(*) from public.provider_usage) = 0, 'Alice cannot read provider usage');
+select blitz_test.assert((select count(*) from public.tool_permissions) = 1, 'Alice sees only her tool permission');
+select blitz_test.assert((select count(*) from public.tool_audit_logs) = 1, 'Alice reads her own audit rows');
+select blitz_test.expect_error(
+  'select * from public.tool_execution_records',
+  '42501', 'execution records are service-only');
+select blitz_test.expect_error(
+  $q$insert into public.tool_permissions (user_id, tool_id, decision)
+     values ('11111111-1111-4111-8111-111111111111', 'test.echo', 'allowed')$q$,
+  '42501', 'clients cannot write permissions directly');
 
 -- Direct client writes are denied by RLS (no write policies).
 select blitz_test.expect_error(
@@ -156,6 +186,8 @@ select blitz_test.assert((select id from public.profiles) = '22222222-2222-4222-
 select blitz_test.assert((select count(*) from public.conversations) = 1, 'Bob sees exactly one conversation');
 select blitz_test.assert((select count(*) from public.memories where user_id = '11111111-1111-4111-8111-111111111111') = 0, 'Bob cannot read Alice memories');
 select blitz_test.assert((select count(*) from public.messages where user_id = '11111111-1111-4111-8111-111111111111') = 0, 'Bob cannot read Alice messages');
+select blitz_test.assert((select count(*) from public.tool_permissions) = 1, 'Bob sees only his tool permission');
+select blitz_test.assert((select count(*) from public.tool_audit_logs) = 0, 'Bob cannot read Alice audit rows');
 
 reset role;
 
@@ -172,6 +204,10 @@ select blitz_test.assert((select count(*) from public.conversations) = 0, 'anon 
 select blitz_test.assert((select count(*) from public.messages) = 0, 'anon sees no messages');
 select blitz_test.assert((select count(*) from public.memories) = 0, 'anon sees no memories');
 select blitz_test.assert((select count(*) from public.provider_usage) = 0, 'anon sees no provider usage');
+select blitz_test.assert((select count(*) from public.tool_permissions) = 0, 'anon sees no tool permissions');
+select blitz_test.expect_error(
+  'select * from public.tool_audit_logs',
+  '42501', 'anon cannot read audit logs');
 
 reset role;
 
@@ -183,8 +219,22 @@ set role service_role;
 select blitz_test.assert((select count(*) from public.profiles) = 2, 'service_role sees all profiles (ownership must be enforced in code)');
 select blitz_test.assert((select count(*) from public.conversations) = 2, 'service_role sees all conversations (ownership must be enforced in code)');
 select blitz_test.assert((select count(*) from public.provider_usage) = 1, 'service_role can read provider usage');
+select blitz_test.assert((select count(*) from public.tool_permissions) = 2, 'service_role sees all tool permissions');
+select blitz_test.assert((select count(*) from public.tool_execution_records) = 1, 'service_role sees execution records');
+select blitz_test.assert((select count(*) from public.tool_audit_logs) = 1, 'service_role sees audit logs');
+select blitz_test.expect_error(
+  $q$update public.tool_audit_logs set status = 'failed'$q$,
+  '42501', 'service_role cannot update audit logs');
+select blitz_test.expect_error(
+  'delete from public.tool_audit_logs',
+  '42501', 'service_role cannot delete audit logs');
 
 reset role;
+
+-- Even a role that somehow kept the privilege is blocked by the guard trigger.
+select blitz_test.expect_error(
+  $q$update public.tool_audit_logs set status = 'failed'$q$,
+  'P0001', 'the audit guard trigger blocks owner mutation');
 
 -- ---------------------------------------------------------------------------
 -- Soft-deleted memories disappear from client reads.

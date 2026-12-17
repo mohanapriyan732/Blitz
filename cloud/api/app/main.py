@@ -28,8 +28,12 @@ from app.routers import (
     memories,
     messages,
     system,
+    tools,
 )
 from app.services import ChatService, ContextBuilder, MemoryService
+from app.tools.catalog import build_default_registry
+from app.tools.gateway import ToolGateway
+from app.tools.registry import ToolRegistry
 
 logger = logging.getLogger("blitz.api")
 
@@ -43,6 +47,7 @@ def create_app(
     database: Database | None = None,
     rate_limiter: RateLimiter | None = None,
     llm_router: ProviderRouter | None = None,
+    tool_registry: ToolRegistry | None = None,
 ) -> FastAPI:
     """Application factory.
 
@@ -98,6 +103,14 @@ def create_app(
         else:
             app.state.chat_service = None
 
+        registry = tool_registry or build_default_registry()
+        app.state.tool_registry = registry
+        app.state.tool_gateway = (
+            ToolGateway(registry=registry, db=db, settings=resolved)
+            if resolved is not None
+            else None
+        )
+
         await db.start()
         try:
             yield
@@ -128,6 +141,7 @@ def create_app(
     app.include_router(messages.router)
     app.include_router(chat.router)
     app.include_router(memories.router)
+    app.include_router(tools.router)
     return app
 
 

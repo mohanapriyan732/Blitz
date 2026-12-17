@@ -18,6 +18,18 @@ app/
 ├── rate_limit.py      RateLimiter protocol + in-memory fixed window
 ├── agents/
 │   └── chief.py       Chief agent: structured intent/memory/response
+├── tools/
+│   ├── base.py        ToolDefinition, context, results, permission records
+│   ├── errors.py      Normalized tool error taxonomy
+│   ├── registry.py    Static registry (duplicates/prohibited rejected)
+│   ├── permissions.py Permission evaluation (missing = deny)
+│   ├── hashing.py     Canonical JSON argument hashing
+│   ├── gateway.py     Execution lifecycle, idempotency, timeouts, records
+│   ├── catalog.py     The only place built-in tools are registered
+│   └── implementations/
+│       ├── system.py        system.get_current_time
+│       ├── memory.py        memory.search
+│       └── conversation.py  conversation.get_summary
 ├── llm/
 │   ├── base.py        LLMProvider protocol and request/response types
 │   ├── errors.py      Provider error taxonomy
@@ -31,7 +43,7 @@ app/
 ├── contracts/         Typed request/response models
 ├── repositories/      SQL scoped by the verified user id
 └── routers/           system, identity, devices, conversations, messages,
-                       chat, memories
+                       chat, memories, tools
 ```
 
 Run:
@@ -49,5 +61,10 @@ uvicorn app.main:app --reload
 AI providers are configured with `GEMINI_API_KEY` / `GROQ_API_KEY` (server
 only). Without keys, `/chat` returns a clean `503`; the smoke tests skip.
 
-Design references: `docs/api.md`, `docs/agent-specifications.md`,
-`docs/backend-data-access.md`, `docs/security-model.md`.
+M4A adds the secure tool gateway: static typed registry, per-user
+permissions, durable execution records, append-only audit, and three
+read-only demonstration tools. Executors never run outside the gateway.
+
+Design references: `docs/api.md`, `docs/tool-registry.md`,
+`docs/agent-specifications.md`, `docs/backend-data-access.md`,
+`docs/security-model.md`.

@@ -270,7 +270,7 @@ def app(api_settings):
 
 
 @pytest.fixture
-async def client(app):
+async def client(app, clean_database):
     async with LifespanManager(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(
@@ -292,6 +292,24 @@ def chat_client_factory(api_settings):
         )
         async with LifespanManager(app):
             transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(
+                transport=transport, base_url="http://testserver"
+            ) as http_client:
+                yield http_client
+
+    return _factory
+
+
+@pytest.fixture
+async def api_client_factory(api_settings, clean_database):
+    """Build an app + client with arbitrary create_app kwargs."""
+
+    @asynccontextmanager
+    async def _factory(**kwargs):
+        kwargs.setdefault("settings", api_settings)
+        application = create_app(**kwargs)
+        async with LifespanManager(application):
+            transport = httpx.ASGITransport(app=application)
             async with httpx.AsyncClient(
                 transport=transport, base_url="http://testserver"
             ) as http_client:

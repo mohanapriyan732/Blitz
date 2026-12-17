@@ -1,6 +1,6 @@
 # BLITZ Development Roadmap
 
-Status: M3 complete (AI brain and conversation engine). Awaiting review before M4.
+Status: M4A complete (secure tool registry and gateway foundation). Awaiting review before M4B.
 Related: [Architecture](./architecture.md) · [Execution engine](./execution-engine.md)
 
 ---
@@ -310,19 +310,23 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M4 - durable execution engine** (pending review).
+Next: **M4B - approvals and durable workflow execution** (pending review).
 
-M3 outcome (AI brain and conversation engine):
+M4A outcome (secure tool registry and gateway foundation):
 
-- Provider-independent `LLMProvider` with Gemini and Groq httpx adapters, a
-  bounded fallback router, typed error classification and a usage ledger.
-- Chief agent with structured intent output, memory proposals and no tool
-  access.
-- Context builder with history window, token budget and untrusted-content
-  delimiters; keyword-ranked memory retrieval and policy-validated capture.
-- `/chat` (JSON) and `/chat/stream` (SSE) with idempotent retries, quota
-  enforcement and no persistence of incomplete assistant responses.
+- Typed, static tool registry (`ToolDefinition` as data, executors separate);
+  prohibited tools cannot be registered, duplicates are rejected.
+- Permission model backed by `tool_permissions` (missing/revoked/expired =
+  deny), enforced inside the gateway.
+- Gateway lifecycle with strict argument validation, canonical argument
+  hashing, timeouts, durable rate limits, idempotency, normalized errors and
+  no false success.
+- Durable `tool_execution_records` and append-only `tool_audit_logs`
+  (privileges + guard trigger).
+- Three real read-only tools: `system.get_current_time`, `memory.search`,
+  `conversation.get_summary`.
 
-M4 preview: automations, scheduled jobs, workflow executions, approvals,
-device commands and the recovery semantics described in
-`docs/execution-engine.md`. Android remains out of scope until M5.
+M4B preview: human approval requests bound to the exact action and input hash,
+single-use consumption, workflow/task state machines, scheduler claims and
+device commands - per `docs/execution-engine.md`. Android remains out of scope
+until a later milestone.

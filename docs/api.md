@@ -57,6 +57,12 @@ Every error uses one shape:
 | `DATABASE_UNAVAILABLE` | 503 |
 | `INTERNAL_ERROR` | 500 |
 
+Tool gateway errors use their own normalized codes: `UNKNOWN_TOOL` (404),
+`INVALID_ARGUMENTS` (422), `IDEMPOTENCY_KEY_REQUIRED` (422), `PERMISSION_DENIED`
+(403), `TOOL_DISABLED` (403), `APPROVAL_REQUIRED` (409), `IDEMPOTENCY_CONFLICT`
+(409), `AMBIGUOUS_OUTCOME` (409), `RATE_LIMITED` (429), `TEMPORARY_FAILURE`
+(503), `PERMANENT_FAILURE` (502), `TIMEOUT` (504).
+
 Validation `details` contain only `loc`, `type` and `msg` - never the rejected
 input value. Cross-user and nonexistent resources return the **same** `404`, so
 existence is not leaked.
@@ -252,6 +258,41 @@ Rules:
 ```
 
 `kind` ∈ `preference`, `fact`, `episodic`, `instruction`; `importance` 1-5.
+
+### Tools (M4A)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/tools` | Catalog of registered tools with the caller's effective permission. |
+| GET | `/v1/tools/{tool_id}` | Public metadata and input/output schemas of one tool. |
+| POST | `/v1/tools/{tool_id}/execute` | Execute an allowed tool. Body: `{"arguments": {...}}`; optional `Idempotency-Key` header. |
+| GET | `/v1/tool-executions` | The caller's execution history (metadata only), paginated. |
+| PUT | `/v1/tools/{tool_id}/permission` | Grant/deny a non-sensitive tool for the caller: `{"decision": "allowed"|"denied"}`. |
+| DELETE | `/v1/tools/{tool_id}/permission` | Revoke the caller's grant (idempotent, effective immediately). |
+
+Execution response:
+
+```json
+{
+  "execution_id": "uuid",
+  "tool_id": "system.get_current_time",
+  "status": "succeeded",
+  "output": { "utc_time": "...", "epoch_seconds": 0 },
+  "duration_ms": 3,
+  "replayed": false
+}
+```
+
+Rules:
+
+- Missing permission means deny; there is no permissive default.
+- Prohibited tools can never be registered or granted.
+- Sensitive tools cannot be self-granted; they require the (future)
+  approval flow and return `409 APPROVAL_REQUIRED` in M4A.
+- Repeating a request with the same `Idempotency-Key` returns the stored
+  result (`replayed: true`) without executing again.
+- History items expose the argument hash and outcome, never raw arguments or
+  results.
 
 ## 6. Status codes summary
 

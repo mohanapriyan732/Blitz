@@ -209,3 +209,17 @@ async def list_page(
         offset,
     )
     return [_to_message(row) for row in rows[:limit]], len(rows) > limit
+
+
+async def count_for_conversation(
+    conn: asyncpg.Connection, user_id: UUID, conversation_id: UUID
+) -> int:
+    return await conn.fetchval(
+        """
+        select count(*)
+          from public.messages
+         where conversation_id = $1 and user_id = $2
+        """,
+        conversation_id,
+        user_id,
+    )

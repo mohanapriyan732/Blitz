@@ -8,6 +8,7 @@ from app.routers import (
     memories,
     messages,
     system,
+    tools,
 )
 
 __all__ = [
@@ -18,4 +19,5 @@ __all__ = [
     "memories",
     "messages",
     "system",
+    "tools",
 ]

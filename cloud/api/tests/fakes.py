@@ -7,6 +7,8 @@ and database are the real implementations under test.
 import json
 from collections.abc import AsyncIterator
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from app.llm import (
     LLMChunk,
     LLMProvider,
@@ -14,6 +16,13 @@ from app.llm import (
     LLMResponse,
     LLMUsage,
     ProviderRouter,
+)
+from app.tools.base import (
+    IdempotencyMode,
+    ToolDefinition,
+    ToolPermissionTier,
+    ToolResult,
+    ToolRiskLevel,
 )
 
 
@@ -86,4 +95,55 @@ def chief_json(
             "memory_candidate": memory_candidate,
             "response": response,
         }
+    )
+
+
+# ---------------------------------------------------------------------------
+# Tool test helpers
+# ---------------------------------------------------------------------------
+
+
+class EchoInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=100)
+
+
+class EchoOutput(BaseModel):
+    echoed: str = Field(min_length=1)
+
+
+class OtherOutput(BaseModel):
+    value: str
+
+
+async def echo_executor(context, arguments) -> ToolResult:
+    args = EchoInput.model_validate(arguments)
+    return ToolResult(output=EchoOutput(echoed=args.text), metadata={"length": len(args.text)})
+
+
+def echo_definition(
+    tool_id: str = "test.echo",
+    *,
+    permission: ToolPermissionTier = ToolPermissionTier.READ_ONLY,
+    enabled: bool = True,
+    timeout_seconds: float = 5.0,
+    rate_limit_per_minute: int | None = None,
+    idempotency: IdempotencyMode = IdempotencyMode.SUPPORTED,
+    requires_approval: bool = False,
+) -> ToolDefinition:
+    return ToolDefinition(
+        tool_id=tool_id,
+        name="Echo",
+        description="Echo text back (test tool).",
+        version="1.0.0",
+        permission=permission,
+        risk_level=ToolRiskLevel.LOW,
+        idempotency=idempotency,
+        timeout_seconds=timeout_seconds,
+        input_model=EchoInput,
+        output_model=EchoOutput,
+        requires_approval=requires_approval,
+        enabled=enabled,
+        rate_limit_per_minute=rate_limit_per_minute,
     )

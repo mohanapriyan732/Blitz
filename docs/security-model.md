@@ -154,6 +154,23 @@ review-blocking defect.
   closed.
 - Budgets (agents, tools, tokens, wall clock) bound every run.
 
+M4A implementation:
+
+- The gateway is the only execution path. Order: registry lookup → strict
+  argument validation → canonical argument hash → availability → permission
+  evaluation inside the gateway → idempotency → durable per-tool rate limit →
+  timeout-bounded execution → durable record + audit row.
+- Missing permission means deny. Prohibited tools cannot be registered.
+  Sensitive tools always require approval; users can only self-grant
+  read-only/reversible tools.
+- Execution records store the argument hash, never raw arguments. Results are
+  stored for idempotent replay in a service-only table; audit rows store only
+  metadata.
+- Audit is append-only via revoked privileges plus a guard trigger, verified in
+  the isolation suite.
+- Tool output is validated against the declared output schema before success is
+  recorded; a crashing or misbehaving executor becomes a normalized failure.
+
 ## 7. Prompt-injection defense
 
 Assume all model inputs except the system prompt and validated state are
@@ -274,6 +291,9 @@ Access to production logs is limited to operators.
   cancellation.
 - Approval tests: single-use consumption, input-hash mismatch, expiry,
   restart durability (state reloaded from the database).
+- Tool gateway (M4A): permission matrix, revoked/expired grants, disabled
+  tools, timeout, durable rate limit, idempotent replay, cross-user scoping,
+  append-only audit, argument redaction and normalized executor failures.
 - Prompt-injection fixtures: a malicious page/tool output must not cause a
   tool call outside the allowlist in agent tests.
 - Auth tests: expired/invalid/forged JWTs, wrong audience.

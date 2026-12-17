@@ -213,3 +213,64 @@ class ErrorDetail(ContractModel):
 
 class ErrorResponse(ContractModel):
     error: ErrorDetail
+
+
+# ---------------------------------------------------------------------------
+# Tools (M4A)
+# ---------------------------------------------------------------------------
+
+
+class ToolInfo(ContractModel):
+    """Public catalog entry. No executor or internal detail is exposed."""
+
+    tool_id: str
+    name: str
+    description: str
+    version: str
+    permission: str
+    risk_level: str
+    requires_approval: bool
+    enabled: bool
+    input_schema: dict[str, Any]
+    output_schema: dict[str, Any]
+    permission_decision: str
+    available: bool
+
+
+class ToolExecuteRequest(ContractModel):
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class ToolExecutionResponse(ContractModel):
+    execution_id: uuid.UUID
+    tool_id: str
+    status: str
+    output: dict[str, Any]
+    duration_ms: int | None = None
+    replayed: bool = False
+
+
+class ToolExecutionSummary(ContractModel):
+    execution_id: uuid.UUID
+    tool_id: str
+    tool_version: str
+    status: str
+    error_category: str | None = None
+    permission_decision: str
+    approval_required: bool
+    argument_hash: str
+    duration_ms: int | None = None
+    started_at: datetime
+    finished_at: datetime | None = None
+
+
+class ToolPermissionUpdate(ContractModel):
+    decision: Literal["allowed", "denied"]
+
+
+class ToolPermissionResponse(ContractModel):
+    tool_id: str
+    decision: str
+    expires_at: datetime | None = None
+    revoked_at: datetime | None = None
+    updated_at: datetime

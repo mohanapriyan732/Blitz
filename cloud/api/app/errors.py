@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.db import DatabaseUnavailable
+from app.tools.errors import ToolExecutionError
 
 logger = logging.getLogger("blitz.api")
 
@@ -137,6 +138,10 @@ async def unique_violation_handler(
     return error_response(409, ErrorCode.CONFLICT, "Resource already exists")
 
 
+async def tool_execution_error_handler(request: Request, exc: ToolExecutionError) -> JSONResponse:
+    return error_response(exc.http_status, exc.code.value, exc.message, exc.details)
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None)
     if isinstance(exc, asyncpg.PostgresError):
@@ -157,4 +162,5 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(DatabaseUnavailable, database_unavailable_handler)
     app.add_exception_handler(asyncpg.UniqueViolationError, unique_violation_handler)
+    app.add_exception_handler(ToolExecutionError, tool_execution_error_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

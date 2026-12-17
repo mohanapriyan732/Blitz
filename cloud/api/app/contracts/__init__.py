@@ -23,6 +23,12 @@ from app.contracts.api import (
     Page,
     PaginationParams,
     ProfileResponse,
+    ToolExecuteRequest,
+    ToolExecutionResponse,
+    ToolExecutionSummary,
+    ToolInfo,
+    ToolPermissionResponse,
+    ToolPermissionUpdate,
     UsageResponse,
 )
 
@@ -49,5 +55,11 @@ __all__ = [
     "Page",
     "PaginationParams",
     "ProfileResponse",
+    "ToolExecuteRequest",
+    "ToolExecutionResponse",
+    "ToolExecutionSummary",
+    "ToolInfo",
+    "ToolPermissionResponse",
+    "ToolPermissionUpdate",
     "UsageResponse",
 ]

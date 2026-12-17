@@ -1,6 +1,7 @@
 # BLITZ Tool Registry
 
-Status: Phase 0 design.
+Status: M4A implemented (typed registry, permissions, gateway, audit). The
+approval lifecycle is M4B.
 Related: [Agent specifications](./agent-specifications.md) ·
 [Security model](./security-model.md) · [Execution engine](./execution-engine.md)
 
@@ -55,6 +56,14 @@ Rules:
   a web page begs it to.
 - Unknown fields are rejected (`additionalProperties: false`).
 
+M4A implementation: a `ToolDefinition` is a frozen dataclass holding
+`tool_id`, `name`, `description`, `version`, `permission`, `risk_level`,
+`requires_approval`, `timeout_seconds`, `idempotency`, `enabled`,
+`rate_limit_per_minute` and the Pydantic `input_model`/`output_model`; JSON
+Schema is derived from those models. Executors are separate callables, paired
+with definitions only in `app.tools.catalog`. `allowed_agents` and
+`retry_policy` are not implemented yet.
+
 ## 3. Permission tiers
 
 | Tier | Meaning | Default policy | Examples |
@@ -68,6 +77,10 @@ Tier assignment is a security decision reviewed in the PR that adds the tool.
 A tool cannot lower its own tier. `tool_permissions` may tighten a default
 (e.g. force approval for alarms) or relax a T2 default only through an explicit,
 expiring user grant - never automatically.
+
+The M4A code uses the names `read_only`, `reversible`, `sensitive` and
+`prohibited` for T0-T3. A prohibited definition can never be registered, and
+a missing permission row means deny.
 
 ## 4. Registered tools (initial catalog)
 
@@ -102,7 +115,9 @@ Android-side requirements:
 |---|---|---|---|
 | `web.search` | T0 | n/a | Rate limited; results treated as untrusted |
 | `web.fetch` | T0 | n/a | URL allowlist policy: http/https only, size and time limits |
-| `memory.search` | T0 | n/a | Scoped to the caller's user id |
+| `memory.search` | T0 | n/a | **Implemented (M4A)** - scoped to the caller's user id |
+| `system.get_current_time` | T0 | n/a | **Implemented (M4A)** - server UTC time only |
+| `conversation.get_summary` | T0 | n/a | **Implemented (M4A)** - caller's conversations only |
 | `memory.upsert` | T1 | yes (content hash) | Rejects secrets; deduplicates |
 | `memory.delete` | T2 | yes | Destructive; approval required |
 | `automation.create` | T1 | yes (client key) | Validates recurrence, timezone, per-user caps |
@@ -112,6 +127,10 @@ Android-side requirements:
 | `calendar.events.list` | T0 | n/a | Requires integration |
 | `calendar.event.create` | T2 | provider key where supported | Approval required |
 | `email.send` | T2 | **no** | Approval required; never retried after ambiguous failure |
+
+Only the three tools marked **Implemented (M4A)** exist in the running system.
+Everything else in this table is a planned contract, not an available
+capability.
 
 ### 4.3 Explicitly prohibited (T3)
 
@@ -160,6 +179,26 @@ Deterministic checks, in order: authenticated user → registry entry →
 input schema → tier policy → approval grant → idempotency → quota → execute →
 audit. The LLM is never in this path.
 
+### 5.1 Implemented M4A lifecycle
+
+Order: registry lookup → strict argument validation → canonical argument hash
+→ enabled check → permission evaluation inside the gateway → idempotency
+claim → durable per-tool rate limit → timeout-bounded execution → final
+record + audit row.
+
+- Once a tool and its arguments are validated, every outcome is recorded in
+  `tool_execution_records`: `denied`, `approval_required`, `rate_limited`,
+  `succeeded`, `failed`, `timed_out` or `ambiguous`. Unknown tools and invalid
+  arguments are rejected before anything is written - untrusted payloads are
+  not stored.
+- Raw arguments are never stored; `argument_hash` is SHA-256 over canonical
+  JSON (sorted keys, compact separators, UTF-8, NaN rejected).
+- Executors run outside any database transaction. Durable state is written
+  before and after execution. A crash leaves a `running` record; a replay
+  treats it as ambiguous rather than re-executing.
+- Executor output is validated against the declared output model before
+  success is recorded. The gateway never reports success early.
+
 ## 6. Approvals
 
 - T2 tools create an `approval_requests` row with a redacted input preview and
@@ -178,6 +217,10 @@ audit. The LLM is never in this path.
 - Denial is terminal for that step; the workflow records the reason and
   notifies the user.
 
+M4A status: the approval lifecycle is **not implemented yet**. Sensitive tools
+return `APPROVAL_REQUIRED` and are recorded as such; users can only self-grant
+read-only/reversible tools.
+
 ## 7. Idempotency
 
 | `idempotency` value | Behavior |
@@ -192,6 +235,12 @@ The gateway records `(user_id, idempotency_key)` uniquely in
 again. If the first attempt crashed mid-flight, the audit row's status tells
 the gateway whether the outcome is known; if not, the step pauses rather than
 guessing.
+
+M4A implements the modes `required`, `supported` and `none`. The unique key
+lives on `tool_execution_records`. A replay of a succeeded key returns the
+stored result; a replay of a `running` record returns `AMBIGUOUS_OUTCOME`; a
+replay of a failed record returns `IDEMPOTENCY_CONFLICT` (retry with a new
+key).
 
 ## 8. Rate limits and quotas
 
@@ -211,6 +260,10 @@ gateway and backed by `provider_usage`/audit counts.
 When a quota is exhausted, the tool returns a typed `RATE_LIMITED` error with
 a retry hint. It never silently drops the action.
 
+M4A enforces `rate_limit_per_minute` per user and tool by counting durable
+execution records - no in-memory counters. The demonstration tools use 60/min
+(time) and 30/min (memory search, conversation summary).
+
 ## 9. Adding a tool - checklist
 
 1. Justify the need and assign a tier; T2+ requires a security review note.
@@ -220,9 +273,11 @@ a retry hint. It never silently drops the action.
 5. Decide idempotency honestly (if the provider has no key, say `none`).
 6. Define redaction rules for audit logs.
 7. Add rate limits and, if needed, an integration requirement.
-8. Add unit tests: valid input, invalid input, permission denied, approval
+8. Register the definition and executor in `app.tools.catalog` - the only
+   registration point.
+9. Add unit tests: valid input, invalid input, permission denied, approval
    path, timeout, replay.
-9. Update this document.
+10. Update this document.
 
 ## 10. Registry invariants
 
@@ -231,4 +286,6 @@ a retry hint. It never silently drops the action.
 - A tool never receives raw credentials; adapters resolve them server-side.
 - Tool output is untrusted data: it is labeled and never concatenated into
   system instructions.
-- Every execution has an audit row, including denials and timeouts.
+- Every execution that reaches the gateway with a valid tool and arguments has
+  an audit row, including denials and timeouts. Unknown tools and invalid
+  arguments are rejected before recording.

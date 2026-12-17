@@ -59,6 +59,7 @@ Blitz/
 | Database core schema + RLS | Done for profiles/devices/conversations/messages/memories (M1) |
 | FastAPI data layer | Async pool, repositories, 5 resource APIs, 74 tests (M2) |
 | AI conversation engine | Chief agent, Gemini/Groq providers, memory retrieval, SSE chat (M3) |
+| Secure tool gateway | Registry, permissions, durable execution records, append-only audit, 3 read-only tools (M4A) |
 | Full multi-agent graph | Not started (later milestone) |
 | Durable execution engine | Not started (M4) |
 | Android app | Not started (M5) |
@@ -84,5 +85,5 @@ Android app or in source control.
 
 ## Next step
 
-M3 is complete. The next milestone awaits review - see
-`docs/development-roadmap.md`.
+M4A is complete. The next milestone (M4B - approvals and durable workflow
+execution) awaits review - see `docs/development-roadmap.md`.

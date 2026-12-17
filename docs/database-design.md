@@ -305,20 +305,42 @@ recovery scans.
 
 ### 3.6 Permissions, approvals, audit
 
-#### `tool_permissions`
+#### `tool_permissions` (implemented in M4A)
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid PK | |
 | `user_id` | uuid FK auth.users | |
-| `tool_name` | text NOT NULL | registry name |
+| `tool_id` | text NOT NULL | registry id, e.g. `system.get_current_time` |
 | `decision` | text NOT NULL | CHECK allowed/approval_required/denied |
-| `constraints` | jsonb NOT NULL DEFAULT `'{}'` | e.g. calendar id allowlist |
+| `constraints` | jsonb NOT NULL DEFAULT `'{}'` | reserved for scoped grants |
 | `expires_at` | timestamptz | standing grants must be finite |
+| `revoked_at` | timestamptz | immediate revocation, checked on every execution |
 | `created_at`, `updated_at` | timestamptz | |
 
-UQ `(user_id, tool_name)`. Defaults come from the [tool registry](./tool-registry.md);
-a missing row means the registry default applies.
+UQ `(user_id, tool_id)`. **A missing row denies.** The gateway evaluates the
+row on every call; re-granting clears `revoked_at`.
+
+#### `tool_execution_records` (M4A)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | execution id |
+| `user_id` | uuid FK auth.users | |
+| `request_id` | uuid | correlation id per gateway call |
+| `tool_id`, `tool_version` | text | from the registry |
+| `idempotency_key` | text NULL | UQ `(user_id, idempotency_key)` partial |
+| `argument_hash` | text | SHA-256 of canonical validated arguments |
+| `permission_decision` | text | allowed/approval_required/denied/not_granted |
+| `approval_required` | boolean | |
+| `status` | text | running/succeeded/failed/timed_out/denied/approval_required/rate_limited/ambiguous |
+| `error_category` | text | normalized tool error code |
+| `result`, `result_metadata` | jsonb | stored for idempotent replay; service-only |
+| `started_at`, `finished_at`, `duration_ms` | | terminal rows always have `finished_at` |
+| `created_at` | timestamptz | |
+
+Service-role only (RLS enabled, no client policies, no client privileges).
+Raw arguments are never stored.
 
 #### `approval_requests`
 
@@ -378,20 +400,22 @@ The row lock serializes concurrent redeemers: exactly one transaction gets
 the row. The raw approval token is never stored, logged, or placed in LLM
 context (see [security-model.md](./security-model.md)).
 
-#### `tool_audit_logs` (append-only)
+#### `tool_audit_logs` (append-only, implemented in M4A)
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid PK | |
 | `user_id` | uuid FK auth.users | |
-| `tool_name`, `tool_version` | text | |
-| `workflow_execution_id`, `task_execution_id` | uuid NULL | |
-| `approval_request_id` | uuid NULL | |
-| `idempotency_key` | text NOT NULL | UQ `(user_id, idempotency_key)` |
-| `input_redacted`, `output_redacted` | jsonb | secrets stripped |
-| `status` | text NOT NULL | CHECK succeeded/failed/denied/timeout |
-| `error_code` | text | |
-| `duration_ms` | integer | |
+| `execution_id` | uuid NULL FK tool_execution_records | survives record deletion (`SET NULL`) |
+| `request_id` | uuid | |
+| `tool_id`, `tool_version` | text | |
+| `argument_hash` | text | never the raw arguments |
+| `permission_decision` | text | |
+| `approval_required` | boolean | |
+| `status` | text | |
+| `error_category` | text | |
+| `started_at`, `finished_at`, `duration_ms` | | |
+| `result_metadata` | jsonb | counts/flags only, never results |
 | `created_at` | timestamptz | |
 
 No `updated_at`: rows are never modified. Retention: default 90 days, then
@@ -403,9 +427,9 @@ alone:
 
 ```sql
 revoke all on public.tool_audit_logs from anon;
-revoke update, delete on public.tool_audit_logs from authenticated, service_role;
+revoke insert, update, delete on public.tool_audit_logs from authenticated;
 grant select on public.tool_audit_logs to authenticated;
-grant select, insert on public.tool_audit_logs to service_role;
+revoke update, delete on public.tool_audit_logs from service_role;
 
 create or replace function public.prevent_audit_mutation()
 returns trigger
@@ -575,9 +599,10 @@ create policy tool_audit_logs_select_own
 | workflow_executions | own | none | service-managed |
 | task_executions | own | none | service-managed |
 | device_commands | own | ack via API only | result must come from device |
-| tool_permissions | own | via API only | user-facing consent |
+| tool_permissions | own | via API only | user-facing consent; missing = deny |
+| tool_execution_records | **none** | none | service role only |
 | approval_requests | own | decision via API only | never direct status update |
-| tool_audit_logs | own | none | append-only |
+| tool_audit_logs | own | none | append-only (privileges + trigger) |
 | notifications | own | mark read via API | |
 | integrations | own | OAuth flow / revoke via API | |
 | integration_credentials | **none** | none | service role only |

@@ -15,6 +15,9 @@ from app.repositories import (
     messages,
     profiles,
     provider_usage,
+    tool_audit,
+    tool_execution_records,
+    tool_permissions,
 )
 
 __all__ = [
@@ -24,4 +27,7 @@ __all__ = [
     "messages",
     "profiles",
     "provider_usage",
+    "tool_audit",
+    "tool_execution_records",
+    "tool_permissions",
 ]

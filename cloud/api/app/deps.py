@@ -10,6 +10,8 @@ from app.contracts.api import PaginationParams
 from app.db import Database
 from app.errors import ApiError, ErrorCode
 from app.services.memory import MemoryService
+from app.tools.gateway import ToolGateway
+from app.tools.registry import ToolRegistry
 
 
 def get_database(request: Request) -> Database:
@@ -29,6 +31,24 @@ def get_memory_service(request: Request) -> MemoryService:
 
 
 MemoryServiceDep = Annotated[MemoryService, Depends(get_memory_service)]
+
+
+def get_tool_registry(request: Request) -> ToolRegistry:
+    registry = getattr(request.app.state, "tool_registry", None)
+    if registry is None:
+        raise ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "The tool registry is not configured.")
+    return registry
+
+
+def get_tool_gateway(request: Request) -> ToolGateway:
+    gateway = getattr(request.app.state, "tool_gateway", None)
+    if gateway is None:
+        raise ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "The tool gateway is not configured.")
+    return gateway
+
+
+ToolRegistryDep = Annotated[ToolRegistry, Depends(get_tool_registry)]
+ToolGatewayDep = Annotated[ToolGateway, Depends(get_tool_gateway)]
 
 
 async def pagination(
