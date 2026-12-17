@@ -414,6 +414,8 @@ class ChatService:
             logger.info("chat_stream_disconnected conversation_id=%s", preparation.conversation_id)
             return
 
+        await self._record_attempts(user_id, attempts)
+
         text = "".join(parts).strip()
         if not text:
             yield StreamEvent(

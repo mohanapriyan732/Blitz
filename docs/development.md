@@ -52,6 +52,13 @@ Run locally:
 uvicorn app.main:app --reload --port 8000
 ```
 
+To load the repository-root `.env` (the app reads the process environment, not
+`.env` directly), run from `cloud/api`:
+
+```powershell
+uvicorn app.main:app --reload --port 8000 --env-file ../../.env
+```
+
 - `GET /health` is public and needs no configuration.
 - `GET /health/database` reports database reachability.
 - `/v1/*` requires `SUPABASE_URL` and a valid Supabase access token.

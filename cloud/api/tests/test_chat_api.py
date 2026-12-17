@@ -441,7 +441,7 @@ async def test_delimiter_injection_is_contained(
 
 
 async def test_streaming_event_sequence_and_persistence(
-    chat_client_factory, users, auth_headers, fake_jwks
+    chat_client_factory, users, auth_headers, fake_jwks, db
 ):
     provider = FakeLLMProvider(
         stream_script=["Hel", "lo"], usage=LLMUsage(input_tokens=3, output_tokens=2)
@@ -470,6 +470,16 @@ async def test_streaming_event_sequence_and_persistence(
     assert done["assistant_message"]["content"] == "Hello"
     assert done["usage"] == {"input_tokens": 3, "output_tokens": 2}
     assert len(listing.json()["items"]) == 2
+
+    async with db.connection() as conn:
+        usage = await conn.fetch(
+            "select status, tokens_in, tokens_out from provider_usage where user_id = $1",
+            users["alice"],
+        )
+    assert len(usage) == 1
+    assert usage[0]["status"] == "succeeded"
+    assert usage[0]["tokens_in"] == 3
+    assert usage[0]["tokens_out"] == 2
 
 
 async def test_streaming_error_event_persists_no_assistant_message(

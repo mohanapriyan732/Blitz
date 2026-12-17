@@ -62,10 +62,14 @@ class GeminiProvider(LLMProvider):
     def _endpoint(self, request: LLMRequest, *, stream: bool) -> tuple[str, dict]:
         method = "streamGenerateContent" if stream else "generateContent"
         url = f"{self._base_url}/models/{self.model}:{method}"
-        params = {"key": self._api_key}
+        params: dict = {}
         if stream:
             params["alt"] = "sse"
         return url, params
+
+    def _headers(self) -> dict:
+        # Header transport keeps the key out of URLs, logs and proxies.
+        return {"x-goog-api-key": self._api_key}
 
     @staticmethod
     def _text_from_chunk(data: dict) -> str:
@@ -81,6 +85,7 @@ class GeminiProvider(LLMProvider):
             response = await self._client.post(
                 url,
                 params=params,
+                headers=self._headers(),
                 json=self._payload(request),
                 timeout=request.timeout_seconds or self._timeout,
             )
@@ -112,6 +117,7 @@ class GeminiProvider(LLMProvider):
                 "POST",
                 url,
                 params=params,
+                headers=self._headers(),
                 json=self._payload(request),
                 timeout=request.timeout_seconds or self._timeout,
             ) as response:

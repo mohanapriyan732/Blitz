@@ -34,6 +34,9 @@ async def test_generate_success():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "POST"
         assert "models/gemini-test:generateContent" in str(request.url)
+        # The key travels in a header, never in the URL.
+        assert request.headers["x-goog-api-key"] == "test-key"
+        assert "test-key" not in str(request.url)
         return httpx.Response(
             200,
             json={
