@@ -1,5 +1,14 @@
 {
   "user_id": "22222222-2222-4222-8222-222222222222",
   "email": null,
-  "role": "authenticated"
+  "role": "authenticated",
+  "profile": {
+    "display_name": "Bob",
+    "timezone": "UTC",
+    "locale": "en",
+    "preferences": { "theme": "dark" },
+    "daily_ai_request_limit": 100,
+    "created_at": "2026-12-17T10:00:00Z",
+    "updated_at": "2026-12-17T10:05:00Z"
+  }
 }

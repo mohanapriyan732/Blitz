@@ -1,5 +1,14 @@
 {
   "user_id": "11111111-1111-4111-8111-111111111111",
   "email": "alice@example.com",
-  "role": "authenticated"
+  "role": "authenticated",
+  "profile": {
+    "display_name": "Alice",
+    "timezone": "Europe/Berlin",
+    "locale": "en",
+    "preferences": {},
+    "daily_ai_request_limit": null,
+    "created_at": "2026-12-17T10:00:00Z",
+    "updated_at": "2026-12-17T10:00:00Z"
+  }
 }

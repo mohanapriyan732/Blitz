@@ -46,6 +46,8 @@ Blitz/
 | [docs/tool-registry.md](docs/tool-registry.md) | Tool contracts, permission tiers, initial catalog, gateway |
 | [docs/security-model.md](docs/security-model.md) | Threat model, auth, secrets, prompt injection, audit, privacy |
 | [docs/execution-engine.md](docs/execution-engine.md) | Durable scheduling, claims, checkpoints, retries, recovery |
+| [docs/api.md](docs/api.md) | HTTP API reference: auth, errors, pagination, endpoints |
+| [docs/backend-data-access.md](docs/backend-data-access.md) | Connection lifecycle, ownership rules, repositories, transactions |
 | [docs/development.md](docs/development.md) | Local setup, tests, CI and deployment instructions |
 | [docs/development-roadmap.md](docs/development-roadmap.md) | Milestones M0-M8, free-tier strategy, risks, open decisions |
 
@@ -55,7 +57,7 @@ Blitz/
 |---|---|
 | Architecture and design docs | Done (Phase 0) |
 | Database core schema + RLS | Done for profiles/devices/conversations/messages/memories (M1) |
-| FastAPI service | Skeleton, JWT verification, `/health`, `/v1/me` (M1); agents M2/M3 |
+| FastAPI data layer | Async pool, repositories, 5 resource APIs, 74 tests (M2) |
 | Agent graph | Not started (M3) |
 | Durable execution engine | Not started (M4) |
 | Android app | Not started (M5) |
@@ -64,8 +66,9 @@ Blitz/
 
 ## Environment requirements (by milestone)
 
-- **M1-M4 (cloud)**: Python 3.12+, Node.js for the Supabase CLI, Docker for
-  local Supabase, Git.
+- **M1-M4 (cloud)**: Python 3.12+, Node.js for the Supabase CLI, Git.
+  Docker is needed only for the local Supabase stack; the API test suite runs
+  its own PostgreSQL via pgserver.
 - **M5 (Android)**: JDK 17+, Android Studio with a recent Android SDK.
 
 The initialization machine has Git 2.52, Python 3.12 and Node 26, but no
@@ -80,6 +83,5 @@ Android app or in source control.
 
 ## Next step
 
-M1 is complete. **M2 - Conversation core and provider abstraction** awaits
-review: persisted chat endpoints, the Chief direct route, and Gemini/Groq
-behind the `LLMProvider` interface.
+M2 is complete. The next milestone (agent graph / conversation core) awaits
+review - see `docs/development-roadmap.md`.

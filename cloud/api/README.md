@@ -1,16 +1,25 @@
 # Cloud API
 
-FastAPI service - the trusted server boundary of BLITZ.
+FastAPI service - the trusted server boundary of BLITZ. Holds server-only
+secrets (Supabase service role, AI provider keys) and never exposes them to
+the Android client.
 
-M1 delivers the skeleton:
+M2 delivers the data foundation:
 
 ```
 app/
-├── main.py            FastAPI app: /health (public), /v1/me (authenticated)
-├── config.py          Environment-based settings (server secrets only)
+├── main.py            create_app() factory, lifespan, router wiring
+├── config.py          Environment settings (JWT, database pool, limits)
 ├── auth.py            Supabase JWT verification (JWKS, iss, aud, exp, sub)
-└── contracts/         Typed HTTP response models
-tests/                 pytest suite (auth, HTTP surface, contract drift)
+├── db.py              asyncpg pool lifecycle, transactions, 503 degradation
+├── deps.py            Shared FastAPI dependencies
+├── errors.py          Typed errors + one error envelope
+├── middleware.py      Request id/logging, body-size limit
+├── rate_limit.py      RateLimiter protocol + in-memory fixed window
+├── contracts/         Typed request/response models
+├── repositories/      SQL scoped by the verified user id (profiles, devices,
+│                      conversations, messages, memories)
+└── routers/           system, identity, devices, conversations, messages, memories
 ```
 
 Run:
@@ -19,14 +28,13 @@ Run:
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-pytest
+pytest          # starts a real PostgreSQL via pgserver
 ruff check .
 uvicorn app.main:app --reload
 ```
 
-The service holds server-only secrets (Supabase service role, AI provider
-keys). Never expose them to the Android client. All durable state lives in
-Supabase PostgreSQL; the process is stateless.
+Configuration: copy `../../.env.example` to `../../.env`. `DATABASE_URL`,
+`SUPABASE_SERVICE_ROLE_KEY` and provider keys are server-only.
 
-Next (M2): conversations/messages endpoints, the Chief direct route and the
-`LLMProvider` adapters - see `docs/development-roadmap.md`.
+Design references: `docs/api.md`, `docs/backend-data-access.md`,
+`docs/security-model.md`.

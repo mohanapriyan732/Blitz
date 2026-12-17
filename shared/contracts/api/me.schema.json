@@ -2,16 +2,41 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://blitz.local/contracts/api/me.schema.json",
   "title": "MeResponse",
-  "description": "Identity of the authenticated caller, derived only from the JWT.",
+  "description": "The authenticated caller: identity from the JWT, profile from the database.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["user_id", "role"],
+  "required": ["user_id", "role", "profile"],
   "properties": {
     "user_id": {
       "type": "string",
       "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
     },
     "email": { "type": ["string", "null"] },
-    "role": { "type": "string", "minLength": 1 }
+    "role": { "type": "string", "minLength": 1 },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "display_name",
+        "timezone",
+        "locale",
+        "preferences",
+        "daily_ai_request_limit",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "display_name": { "type": "string" },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "locale": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "preferences": { "type": "object" },
+        "daily_ai_request_limit": {
+          "type": ["integer", "null"],
+          "exclusiveMinimum": 0
+        },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    }
   }
 }

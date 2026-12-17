@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "Missing",
+    "details": null,
+    "trace": "stack"
+  }
+}

@@ -1,6 +1,6 @@
 # BLITZ Development Roadmap
 
-Status: M1 complete (database bootstrap + API skeleton). M2 awaits review.
+Status: M2 complete (backend data foundation). Awaiting review before M3.
 Related: [Architecture](./architecture.md) · [Execution engine](./execution-engine.md)
 
 ---
@@ -310,24 +310,21 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-**M2 - Conversation core and provider abstraction.**
+Next: **the agent graph and conversation core** (pending review).
 
-Rationale: M1 delivered the schema, tested RLS and the authenticated API
-skeleton. The next real vertical slice is a persisted text conversation with
-the Chief agent's direct route and the `LLMProvider` abstraction.
+M2 outcome (backend data foundation):
 
-M1 outcome (for the record):
+- asyncpg pool with lazy recovery, timeouts, pooler-safe statement cache and
+  503 degradation; database diagnostics endpoint.
+- Repositories for profiles, devices, conversations, messages and memories,
+  each explicitly scoped by the verified JWT user id.
+- 13 versioned REST endpoints with typed contracts, one error envelope,
+  pagination limits, body limits and single-use idempotent message creation.
+- 74 tests executed against real PostgreSQL 16 (pgserver), including
+  two-user isolation, invalid JWT, pagination, soft-delete, transaction
+  rollback and database-unavailable cases.
 
-- `supabase/config.jsonc`, five numbered migrations for profiles, devices,
-  conversations, messages and memories, helper functions, ownership
-  constraints and read-only client RLS.
-- FastAPI skeleton with full Supabase JWT verification, `/health`, `/v1/me`,
-  typed contracts and pytest/ruff configuration.
-- Two path-filtered GitHub Actions workflows: API lint/tests and database
-  migrations/RLS isolation.
-- Canonical JSON Schema contracts with a fixture-agreement test.
-
-M2 preview: conversations/messages API endpoints, Supabase JWT middleware in
-front of real data access, Gemini and Groq adapters behind `LLMProvider`,
-provider usage recording, and the Chief direct route. Android, the full agent
-graph and the scheduler remain out of scope.
+Next preview: `LLMProvider` abstraction (Gemini/Groq adapters), the Chief
+direct route, LangGraph routing, memory retrieval/write with embeddings, and
+streaming or incremental message delivery. Android, the scheduler and the
+execution engine remain out of scope.

@@ -1,7 +1,7 @@
 # Local Development and Deployment
 
-Status: M1. Everything below was exercised in the M1 environment except the
-Docker-dependent local Supabase stack (no Docker on the M1 machine - see
+Status: M2. Everything below was exercised in the M2 environment except the
+Docker-dependent Supabase stack (no Docker on the development machine - see
 "Database" below and the completion report).
 
 ---
@@ -13,24 +13,24 @@ Docker-dependent local Supabase stack (no Docker on the M1 machine - see
 | Git | 2.40+ | everything |
 | Python | 3.12+ | FastAPI service, tests |
 | Node.js + npm/npx | 20+ | Supabase CLI via npx, Edge Functions (later) |
-| Docker Desktop (or Podman) | current | local Supabase stack |
+| Docker Desktop (or Podman) | current | local Supabase stack (optional for API tests) |
 | PostgreSQL client (`psql`) | 15+ | running the RLS suite |
 | JDK | 17+ | Android only (M5) |
 | Android Studio | current | Android only (M5) |
 
 The Supabase CLI is run through `npx supabase@latest`; no global install is
-required. Pin a version in CI when reproducibility matters.
+required.
 
 ## 2. First checkout
 
 ```powershell
-git clone <repo-url> Blitz
+git clone https://github.com/mohanapriyan732/Blitz.git
 cd Blitz
 Copy-Item .env.example .env
 ```
 
-Fill `.env` with real values. Never commit it. The template marks each
-variable as PUBLIC (safe in Android) or SERVER-ONLY.
+Fill `.env` with real values. Never commit it. The template marks each variable
+as PUBLIC (safe in Android) or SERVER-ONLY.
 
 ## 3. API service (cloud/api)
 
@@ -41,6 +41,7 @@ python -m venv .venv
 pip install -e ".[dev]"
 pytest
 ruff check .
+ruff format --check .
 ```
 
 On macOS/Linux use `source .venv/bin/activate`.
@@ -52,23 +53,37 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 - `GET /health` is public and needs no configuration.
-- `GET /v1/me` requires `SUPABASE_URL`, `SUPABASE_JWT_AUDIENCE` and a valid
-  Supabase access token in `Authorization: Bearer <jwt>`.
+- `GET /health/database` reports database reachability.
+- `/v1/*` requires `SUPABASE_URL` and a valid Supabase access token.
+
+### Tests and the database
+
+`pytest` starts a real PostgreSQL server through the `pgserver` dev dependency
+(bundled binaries, no Docker). It creates a throwaway database, applies
+`supabase/migrations`, and runs repository/API integration tests against it.
+To use an existing disposable server instead:
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://postgres@127.0.0.1:5432/postgres"
+pytest
+```
+
+The test database is created and dropped automatically. These are
+PostgreSQL-compatible tests, not a Supabase stack run.
 
 If PowerShell blocks activation: `Set-ExecutionPolicy -Scope Process Bypass`.
 
 ## 4. Database (Supabase)
 
-Docker is required for the local stack.
+Docker is required for the local Supabase stack.
 
 ```powershell
 npx supabase start
 npx supabase db reset --no-seed
 ```
 
-`db reset` applies every migration in `supabase/migrations` in order. The
-local database listens on `127.0.0.1:54322` (user `postgres`, password
-`postgres` by default - local only).
+Local database: `127.0.0.1:54322`, user `postgres`, password `postgres`
+(local only).
 
 Run the RLS isolation suite:
 
@@ -77,18 +92,14 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" `
   -v ON_ERROR_STOP=1 -f supabase/tests/rls_isolation.sql
 ```
 
-If `psql` is not installed, use the PostgreSQL client from the running
-container instead:
+Without `psql`, use the container:
 
 ```powershell
 Get-Content supabase/tests/rls_isolation.sql -Raw |
   docker exec -i supabase_db_Blitz psql -U postgres -d postgres -v ON_ERROR_STOP=1
 ```
 
-(Create the container name shown by `npx supabase status`; `supabase_db_Blitz`
-follows from `project_id` in `supabase/config.jsonc`.)
-
-Stop the stack with `npx supabase stop` (add `--no-backup` to discard data).
+Stop with `npx supabase stop` (`--no-backup` discards data).
 
 ### Adding a migration
 
@@ -98,76 +109,73 @@ npx supabase migration new add_something
 npx supabase db reset --no-seed
 ```
 
-Rules: forward-only, RLS policies and tests in the same change, and
+Forward-only; RLS policies and tests ship in the same change;
 `supabase db reset` must reproduce the schema from migrations alone.
 
 ## 5. Environment variables
 
-The full template is `.env.example`. Server-side essentials:
+Full template: `.env.example`. Essentials:
 
 | Variable | Purpose |
 |---|---|
-| `SUPABASE_URL` | project URL (also used to derive the JWT issuer) |
-| `SUPABASE_JWKS_URL` | JWKS endpoint for JWT signature verification |
+| `SUPABASE_URL` | project URL (JWT issuer is derived from it) |
+| `SUPABASE_JWKS_URL` | JWKS endpoint for signature verification |
 | `SUPABASE_JWT_AUDIENCE` | expected `aud` (default `authenticated`) |
 | `SUPABASE_JWT_ISSUER` | expected `iss` (default `<SUPABASE_URL>/auth/v1`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | server only - bypasses RLS |
-| `GEMINI_API_KEY`, `GROQ_API_KEY` | server only - agent providers (M2+) |
-| `APPROVAL_TOKEN_SECRET` | server only - approval grant hashing (M4) |
+| `DATABASE_URL` | Postgres DSN (server only; pooled connection recommended) |
+| `DB_POOL_MAX_SIZE` | connection pool ceiling (keep small on free tier) |
+| `DB_STATEMENT_CACHE_SIZE` | `0` when using the Supabase transaction pooler |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | server only - agent providers (M3+) |
+| `APPROVAL_TOKEN_SECRET` | server only - approval grants (M4) |
 | `INTERNAL_DISPATCH_SECRET` | server only - Edge Function to API HMAC (M4) |
 
 Android will receive only `SUPABASE_URL` and the anon key.
 
 ## 6. Continuous integration
 
-Two GitHub Actions workflows, path-filtered:
-
 | Workflow | Trigger paths | Steps |
 |---|---|---|
-| `API CI` | `cloud/api/**`, `shared/contracts/**` | pip install, `ruff check`, `pytest` (includes contract drift tests) |
+| `API CI` | `cloud/api/**`, `supabase/migrations/**`, `shared/contracts/**` | install, `ruff check`, `ruff format --check`, `pytest` (real PostgreSQL via pgserver) |
 | `Database CI` | `supabase/**`, `shared/contracts/**` | `supabase start`, `db reset --no-seed`, RLS isolation suite with psql |
 
-The database job needs Docker, which GitHub-hosted runners provide. Both jobs
-are the source of truth for "green" - a local run on a machine without Docker
-covers only part of the stack.
+Database CI needs Docker, which GitHub-hosted runners provide. API CI needs no
+Docker.
 
 ## 7. Deployment outline
 
 ### Supabase
 
-1. Create a project (free tier) and note the URL, anon key and service-role
-   key.
-2. `npx supabase link --project-ref <ref>` and review pending migrations
-   (`npx supabase db diff`).
-3. `npx supabase db push` only after review - migrations are production code.
-4. Configure Auth (email OTP first) and set Edge Function secrets
-   (`SUPABASE_SERVICE_ROLE_KEY`, `INTERNAL_DISPATCH_SECRET`, provider keys as
-   needed).
+1. Create a project (free tier); note URL, anon key, service-role key and the
+   pooled database connection string.
+2. `npx supabase link --project-ref <ref>` and review pending migrations.
+3. `npx supabase db push` after review - migrations are production code.
+4. Configure Auth (email OTP first) and Edge Function secrets.
 
 ### FastAPI
 
-Deploy the stateless service to a free-tier host (Render/Fly, decision D1 in
-the roadmap):
+Deploy the stateless service to a free-tier host (Render/Fly, decision D1):
 
 ```powershell
 uvicorn app.main:app --host 0.0.0.0 --port $PORT
 ```
 
-Set all server-only environment variables in the host's secret manager. Cold
-starts are expected and tolerated by design; the scheduler lives in the
-database.
+Set all server-only variables in the host's secret manager. Cold starts are
+tolerated by design; the scheduler (M4) lives in the database.
 
 ### Android (M5+)
 
-Built with JDK 17+ and distributed via internal testing or a sideloaded APK
-during development. It embeds only the Supabase URL and anon key.
+Built with JDK 17+, distributed via internal testing or a sideloaded APK.
+Only the Supabase URL and anon key are embedded.
 
 ## 8. Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
 | `supabase start` fails: no Docker | Install/start Docker Desktop or Podman; native stacks are not supported on Windows |
-| `401` from `/v1/me` | Expired token, wrong project URL/issuer, or wrong audience |
+| `401` from `/v1/*` | Expired token, wrong project URL/issuer, or wrong audience |
+| `503 DATABASE_UNAVAILABLE` | `DATABASE_URL` missing/wrong or database unreachable; check `/health/database` |
 | `SUPABASE_URL is required` | `.env` not loaded into the API process |
+| PostgreSQL test startup is slow the first time | pgserver initializes a data directory once under `%TEMP%\blitz-pgserver` |
 | `psql` not found | Install the PostgreSQL client or use the container command above |
-| Android build fails with Java 8 | Install JDK 17+ and set it for Gradle |
+| Android build fails with Java 8 | Install JDK 17+ and point Gradle at it |

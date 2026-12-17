@@ -1,30 +1,173 @@
-"""HTTP response contracts.
+"""HTTP request/response contracts.
 
-The canonical JSON Schemas live in ``shared/contracts/api``. The contract
-tests assert that these models and the schemas agree on a fixture corpus.
+The canonical JSON Schemas for the contracts shared across languages live in
+``shared/contracts/api``. Contract tests assert that these models and the
+schemas agree on a fixture corpus.
 """
 
 import uuid
-from typing import Literal
+from datetime import datetime
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
-class HealthResponse(BaseModel):
-    """Liveness response of the BLITZ API."""
-
+class ContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+# ---------------------------------------------------------------------------
+# System and identity
+# ---------------------------------------------------------------------------
+
+
+class HealthResponse(ContractModel):
+    """Liveness response of the BLITZ API."""
 
     status: Literal["ok"]
     service: str
     version: str
 
 
-class MeResponse(BaseModel):
-    """Identity of the authenticated caller, derived only from the JWT."""
+class DatabaseHealthResponse(ContractModel):
+    """Database diagnostics: never contains the DSN or credentials."""
 
-    model_config = ConfigDict(extra="forbid")
+    status: Literal["ok", "unavailable"]
+    database: Literal["up", "down"]
+    latency_ms: float | None = None
+    pool_size: int | None = None
+    pool_idle: int | None = None
+
+
+class ProfileResponse(ContractModel):
+    display_name: str
+    timezone: str = Field(min_length=1, max_length=64)
+    locale: str = Field(min_length=2, max_length=16)
+    preferences: dict[str, Any]
+    daily_ai_request_limit: int | None = Field(default=None, gt=0)
+    created_at: datetime
+    updated_at: datetime
+
+
+class MeResponse(ContractModel):
+    """The authenticated caller: identity from the JWT, profile from the DB."""
 
     user_id: uuid.UUID
     email: str | None = None
     role: str
+    profile: ProfileResponse
+
+
+# ---------------------------------------------------------------------------
+# Devices
+# ---------------------------------------------------------------------------
+
+
+class DeviceCreate(ContractModel):
+    device_name: str = Field(min_length=1, max_length=100)
+    platform: Literal["android", "web", "ios"] = "android"
+    app_version: str | None = Field(default=None, max_length=50)
+    android_sdk: int | None = Field(default=None, ge=21, le=100)
+    fcm_token: str | None = Field(default=None, min_length=1, max_length=4096)
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class DeviceResponse(ContractModel):
+    """Public device view. FCM tokens are never returned."""
+
+    id: uuid.UUID
+    device_name: str
+    platform: str
+    app_version: str | None = None
+    android_sdk: int | None = None
+    timezone: str | None = None
+    is_active: bool
+    last_seen_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Conversations and messages
+# ---------------------------------------------------------------------------
+
+
+class ConversationCreate(ContractModel):
+    title: str = Field(default="", max_length=500)
+
+
+class ConversationResponse(ContractModel):
+    id: uuid.UUID
+    title: str
+    last_message_at: datetime | None = None
+    archived_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MessageCreate(ContractModel):
+    content: str = Field(min_length=1, max_length=8_000)
+    client_message_id: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class MessageResponse(ContractModel):
+    id: uuid.UUID
+    conversation_id: uuid.UUID
+    role: str
+    content: str
+    client_message_id: str | None = None
+    provider: str | None = None
+    model: str | None = None
+    token_count: int | None = None
+    created_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Memories
+# ---------------------------------------------------------------------------
+
+
+class MemoryCreate(ContractModel):
+    kind: Literal["preference", "fact", "episodic", "instruction"]
+    content: str = Field(min_length=1, max_length=4_000)
+    importance: int = Field(default=3, ge=1, le=5)
+
+
+class MemoryResponse(ContractModel):
+    id: uuid.UUID
+    kind: str
+    content: str
+    importance: int = Field(ge=1, le=5)
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    source: str
+    metadata: dict[str, Any]
+    last_accessed_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Pagination and errors
+# ---------------------------------------------------------------------------
+
+
+class PaginationParams(ContractModel):
+    limit: int
+    offset: int
+
+
+class Page[T](ContractModel):
+    items: list[T]
+    limit: int
+    offset: int
+    has_more: bool
+
+
+class ErrorDetail(ContractModel):
+    code: str = Field(min_length=1)
+    message: str = Field(min_length=1)
+    details: list[dict[str, Any]] | None = None
+
+
+class ErrorResponse(ContractModel):
+    error: ErrorDetail
