@@ -1,0 +1,324 @@
+# BLITZ Architecture
+
+Status: Phase 0 (foundation) - approved design, no implementation yet.
+Audience: engineers building BLITZ; reviewers evaluating the design.
+
+Related documents:
+
+- [Database design](./database-design.md)
+- [Agent specifications](./agent-specifications.md)
+- [Tool registry](./tool-registry.md)
+- [Security model](./security-model.md)
+- [Execution engine](./execution-engine.md)
+- [Development roadmap](./development-roadmap.md)
+
+---
+
+## 1. Product summary
+
+BLITZ is an Android-first personal autonomous assistant backed by a cloud
+"brain". It accepts voice and text, remembers user context, plans multi-step
+work, coordinates specialized agents, calls authorized tools, and keeps
+executing eligible cloud work after the Android app is closed.
+
+The design prioritizes reliability, security and maintainability over
+demo-friendly shortcuts. In particular:
+
+- PostgreSQL is the source of truth for schedules and workflow state.
+- No behavior depends on an in-memory timer or an always-running free host.
+- Device actions are only reported as complete after Android confirms them.
+- Sensitive actions require a human approval that no AI agent can grant.
+
+## 2. Goals and non-goals
+
+### Goals
+
+- Natural voice/text interaction on Android with a cloud agent backend.
+- Durable, resumable, multi-step autonomous workflows with retries.
+- Timezone-aware one-time and recurring schedules.
+- Long-term user memory with access and deletion controls.
+- Strict per-user isolation, audited tool use, and human approval gates.
+- A modular provider layer so Gemini/Groq can be swapped without touching
+  agent business logic.
+- Deployable on free tiers during development, without pretending the free
+  tiers are reliable or unlimited.
+
+### Non-goals (for now)
+
+- Always-listening microphone capture. Android requires a visible foreground
+  service for microphone use; BLITZ only listens during an explicit voice
+  session.
+- Arbitrary code execution or unrestricted device control.
+- Multi-tenant organization features (BLITZ is personal-first).
+- Multi-device synchronization beyond shared user-scoped data (future).
+- Self-hosted infrastructure. Supabase is the managed platform.
+
+## 3. System context
+
+```mermaid
+flowchart LR
+    subgraph Android
+        UI[Compose UI]
+        STT[SpeechRecognizer]
+        TTS[TextToSpeech]
+        LOCAL[Local device tools<br/>alarms, timers, reminders]
+        ROOM[(Room cache)]
+        FCMc[FCM service]
+    end
+
+    subgraph Cloud
+        AUTH[Supabase Auth]
+        API[FastAPI Orchestrator]
+        AGENTS[LangGraph Agent Runtime]
+        DB[(Supabase PostgreSQL)]
+        CRON[Supabase Cron / pg_cron]
+        EDGE[Supabase Edge Functions]
+        FCMs[Firebase Cloud Messaging]
+        LLM[AI Provider Abstraction<br/>Gemini / Groq]
+    end
+
+    UI -->|JWT over HTTPS| AUTH
+    UI -->|REST| API
+    UI --> ROOM
+    STT --> UI
+    UI --> TTS
+    API --> AGENTS
+    AGENTS --> LLM
+    AGENTS --> DB
+    API --> DB
+    CRON -->|claim due jobs| DB
+    CRON -->|dispatch| EDGE
+    EDGE --> API
+    EDGE --> DB
+    API --> FCMs
+    FCMs --> FCMc
+    FCMc --> LOCAL
+    FCMc --> ROOM
+```
+
+### Components
+
+| Component | Technology | Responsibility |
+|---|---|---|
+| Android app | Kotlin, Jetpack Compose | Voice/text UI, local device actions, offline cache, push handling |
+| Cloud API | Python, FastAPI | Authenticated user APIs, agent invocation, tool gateway |
+| Agent runtime | LangGraph | Structured routing and multi-agent orchestration |
+| Database | Supabase PostgreSQL | Users, conversations, memory, automations, jobs, executions, audit |
+| Auth | Supabase Auth | User identity, JWT issuance, OAuth for integrations |
+| Scheduler | Supabase Cron (pg_cron) + SQL functions | Claim due jobs atomically and dispatch bounded steps |
+| Dispatch | Supabase Edge Functions (TypeScript) | Trusted server-side glue between cron and the API |
+| Push | Firebase Cloud Messaging | Wake the device, deliver approval/result notifications |
+| Storage | Supabase Storage | Optional attachments/exports, per-user prefixes |
+| AI providers | Gemini, Groq behind `LLMProvider` | Language, planning, extraction, summaries |
+
+## 4. Deployment architecture (free tier first)
+
+```mermaid
+flowchart TB
+    subgraph Client
+        AND[Android app<br/>internal testing build]
+    end
+
+    subgraph Supabase Free Project
+        SA[Auth]
+        PG[(PostgreSQL + pg_cron + pg_net)]
+        EF[Edge Functions]
+        ST[Storage]
+    end
+
+    subgraph Free Web Host
+        FA[FastAPI + LangGraph<br/>stateless, cold-start tolerant]
+    end
+
+    subgraph Free AI Providers
+        GEM[Gemini API]
+        GROQ[Groq API]
+    end
+
+    FCM[Firebase Cloud Messaging]
+
+    AND --> SA
+    AND --> PG
+    AND --> FA
+    PG --> EF
+    EF --> FA
+    FA --> PG
+    FA --> GEM
+    FA --> GROQ
+    FA --> FCM
+    FCM --> AND
+```
+
+Key properties:
+
+- The FastAPI process is **stateless**. Any instance may execute any step;
+  state lives in PostgreSQL. This is what makes free-tier cold starts and
+  restarts survivable.
+- **The scheduler is in the database.** `pg_cron` fires every minute, a SQL
+  function claims due jobs with `FOR UPDATE SKIP LOCKED`, and `pg_net`
+  dispatches them. A sleeping web host cannot stall the queue; work waits and
+  is retried.
+- Edge Functions are short-lived glue, not workflow hosts. They verify the
+  internal secret, call one bounded step, and return.
+- Android is a **thin, untrusted client**: it holds only the anon key and the
+  user's session. It never holds service-role keys or provider keys.
+
+See [development-roadmap.md](./development-roadmap.md) for free-tier limits
+and their mitigations.
+
+## 5. Runtime flows
+
+### 5.1 Chat turn (voice or text)
+
+```mermaid
+sequenceDiagram
+    participant U as User (Android)
+    participant A as Android app
+    participant F as FastAPI
+    participant G as LangGraph agents
+    participant P as LLM provider
+    participant D as PostgreSQL
+
+    U->>A: speaks or types
+    A->>A: SpeechRecognizer -> text (voice)
+    A->>F: POST /v1/conversations/{id}/messages (JWT)
+    F->>F: verify JWT, rate limit, load context
+    F->>G: invoke with BlitzState
+    G->>P: structured calls (routed provider)
+    P-->>G: validated outputs
+    G->>D: persist messages, memory, tools, audit
+    G-->>F: final response + state patch
+    F-->>A: assistant message
+    A->>A: TextToSpeech (voice mode)
+    A-->>U: text + spoken response
+```
+
+Long-running work is **not** kept inside the HTTP request. If the request
+needs more than a bounded budget, the Chief creates an automation/workflow and
+the API returns "scheduled", with progress delivered by push notification.
+
+### 5.2 Scheduled / autonomous workflow
+
+```mermaid
+sequenceDiagram
+    participant C as pg_cron
+    participant DB as PostgreSQL
+    participant E as Edge Function
+    participant F as FastAPI worker
+    participant G as Agents
+    participant N as FCM
+    participant A as Android
+
+    C->>E: every minute: pg_net POST scheduler-tick
+    E->>DB: claim_due_jobs(batch) - FOR UPDATE SKIP LOCKED
+    DB-->>E: claimed jobs (leases set)
+    E->>F: POST /internal/execute-step (signed secret)
+    F->>DB: load execution checkpoint (locked)
+    F->>G: run exactly one bounded step
+    G->>DB: tools, audit, memory, provider usage
+    F->>DB: save checkpoint, schedule next step or finish
+    F->>N: notify on terminal / approval-needed
+    N->>A: data message
+    A->>A: perform device action if requested
+    A->>F: POST /v1/device-commands/{id}/ack
+    F->>DB: record confirmed result
+```
+
+If the Edge Function call or the API is unavailable, the job lease expires
+and a recovery function requeues it with exponential backoff. No work is lost
+silently.
+
+### 5.3 Device action (alarm, timer, reminder)
+
+1. Cloud decides a device action is needed and writes a `device_commands` row.
+2. FCM data message wakes the app (or the app polls on next foreground).
+3. Android checks permission (`SCHEDULE_EXACT_ALARM`, `POST_NOTIFICATIONS`),
+   schedules via `AlarmManager`/`WorkManager`, and confirms with the OS result.
+4. Android acknowledges to the API with the command id and a result payload.
+5. Cloud marks the command `succeeded` or `failed`; the workflow continues
+   accordingly. The cloud never reports success before the acknowledgement.
+
+Offline: the Android app can create local alarms/reminders directly from Room
+and sync later. Cloud-requested device commands expire (`expires_at`) and fail
+cleanly if the device is unreachable.
+
+## 6. Trust boundaries
+
+1. **Android client** - untrusted. All input is validated server-side; RLS
+   limits what a stolen session can read/write.
+2. **Cloud API** - trusted server. Holds service-role and provider secrets.
+   Authenticates users with Supabase JWTs and internal callers with an HMAC
+   secret.
+3. **Agent runtime** - semi-trusted. It can propose actions but cannot
+   approve them, cannot bypass the tool registry, and its outputs are
+   schema-validated.
+4. **AI providers** - external, untrusted text sources. Their output is data,
+   never instructions. Provider secrets stay server-side.
+5. **Research content / web pages** - untrusted. Wrapped and labeled before
+   reaching an agent; can never directly trigger a tool.
+6. **Database** - authoritative state. RLS is the isolation boundary; the
+   service role is used only by cloud components.
+
+## 7. Key architectural decisions
+
+| # | Decision | Rationale | Consequences |
+|---|---|---|---|
+| A1 | Supabase as the managed backend platform | Free tier, Postgres + Auth + Cron + Edge Functions in one place, RLS | Vendor coupling; free-tier quotas must be respected |
+| A2 | FastAPI + LangGraph for the agent brain | Typed Python contracts, graph orchestration, local dev | A second deployment target besides Supabase |
+| A3 | Database-backed scheduler, not an always-on timer | Free hosts sleep; jobs must survive restarts | Slightly higher SQL complexity; strong durability |
+| A4 | Stateless, bounded step execution with checkpoints | Edge/API invocations are time-limited and can die | Every step must be idempotent and resumable |
+| A5 | Provider abstraction (`LLMProvider`) | Switch Gemini/Groq without touching agents; survive rate limits | One more interface layer; must track usage |
+| A6 | Android as a thin, untrusted client | Secrets and policy belong server-side | Device tools still require Android-side execution and ack |
+| A7 | Human approval only, never agent approval | An agent must not authorize its own sensitive action | Sensitive actions pause workflows until the user decides |
+| A8 | Append-only audit of tool use | Accountability and debugging | Storage growth; retention policy needed |
+| A9 | UTC timestamps + IANA timezone per user | Correct scheduling across DST and devices | Timezone conversion concentrated in scheduler code |
+| A10 | Monorepo | Shared contracts, one review surface, atomic changes | Needs path-scoped CI later |
+
+## 8. Monorepo layout
+
+```
+Blitz/
+├── android/            Kotlin / Jetpack Compose application
+├── cloud/
+│   ├── api/            FastAPI service (auth, user APIs, tool gateway)
+│   └── agents/         LangGraph graphs, agents, provider abstraction
+├── supabase/
+│   ├── migrations/     Versioned SQL schema, RLS policies, functions
+│   └── functions/      TypeScript Edge Functions (dispatch, webhooks)
+├── shared/
+│   └── contracts/      Cross-service contracts (OpenAPI, JSON Schema, tool specs)
+├── docs/               Architecture and design documents
+├── .env.example        Documented environment template
+└── README.md
+```
+
+Rules:
+
+- `cloud/agents` must not import Supabase client code directly; it receives
+  repositories through dependency injection so it stays testable.
+- `shared/contracts` is the single source for tool input/output schemas; both
+  Python and Android validate against the same definitions.
+- `supabase/migrations` is the only place schema changes live. No ad-hoc SQL
+  against production.
+
+## 9. Cross-cutting concerns
+
+- **Configuration**: 12-factor style environment variables; see `.env.example`.
+  Secrets never enter source control or Android builds.
+- **Logging**: structured JSON logs with `request_id`, `user_id` (hashed where
+  appropriate), `workflow_execution_id`, `task_execution_id`. Prompt text and
+  secrets are not logged.
+- **Errors**: typed error taxonomy shared across API and agents; transient vs
+  permanent classification drives retries.
+- **Testing**: unit tests for agents with fake providers; SQL tests for RLS;
+  execution-engine tests with a fake clock and fake dispatcher; Android UI
+  tests later.
+- **Observability**: audit tables plus counters for queue depth, retries,
+  provider usage and dead-lettered executions.
+
+## 10. What this phase deliberately does not include
+
+No Gradle build, no Python package, no Edge Function, no migration is
+implemented in Phase 0. The repository contains the design and the directory
+contract; each milestone in the roadmap adds working, tested code instead of
+placeholders.

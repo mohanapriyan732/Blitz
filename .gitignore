@@ -1,0 +1,103 @@
+# ---------------------------------------------------------------------------
+# BLITZ monorepo - global ignores
+# ---------------------------------------------------------------------------
+
+# Secrets and local configuration (never commit)
+.env
+.env.*
+!.env.example
+*.local
+local.properties
+google-services.json
+*.jks
+*.keystore
+!debug.keystore
+service-account*.json
+firebase-admin*.json
+
+# ---------------------------------------------------------------------------
+# Android / Gradle
+# ---------------------------------------------------------------------------
+android/.gradle/
+android/build/
+android/app/build/
+android/captures/
+android/.cxx/
+android/.externalNativeBuild/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/release/
+android/app/debug/
+android/keystore.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+.gradle/
+build/
+
+# ---------------------------------------------------------------------------
+# Python (FastAPI services, LangGraph agents)
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+.python-version
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+*.egg-info/
+.eggs/
+uv.lock.bak
+
+# ---------------------------------------------------------------------------
+# Node / TypeScript (Supabase Edge Functions)
+# ---------------------------------------------------------------------------
+node_modules/
+supabase/functions/**/node_modules/
+dist/
+*.tsbuildinfo
+.npm/
+.pnpm-store/
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+supabase/config.local.toml
+
+# ---------------------------------------------------------------------------
+# Editors and IDEs
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ---------------------------------------------------------------------------
+# OS noise
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------------------
+# Logs and test artifacts
+# ---------------------------------------------------------------------------
+*.log
+logs/
+tmp/
+.tmp/
+playwright-report/
+test-results/

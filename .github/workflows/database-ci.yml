@@ -1,0 +1,50 @@
+name: Database CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - "shared/contracts/**"
+      - ".github/workflows/database-ci.yml"
+  pull_request:
+    paths:
+      - "supabase/**"
+      - "shared/contracts/**"
+      - ".github/workflows/database-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rls:
+    name: migrations and RLS isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase
+        run: supabase start
+
+      - name: Reset database from migrations
+        run: supabase db reset --no-seed
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Run RLS isolation suite
+        run: |
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+            -v ON_ERROR_STOP=1 \
+            -f supabase/tests/rls_isolation.sql
+
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup

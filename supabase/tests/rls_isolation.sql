@@ -1,0 +1,212 @@
+-- BLITZ RLS isolation suite.
+--
+-- Runs against a fully migrated Supabase database:
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls_isolation.sql
+--
+-- Everything happens in one transaction and is rolled back at the end.
+-- Any failed assertion raises an exception and aborts the script.
+
+begin;
+
+create schema blitz_test;
+grant usage on schema blitz_test to anon, authenticated, service_role;
+
+create function blitz_test.assert(condition boolean, message text)
+returns void
+language plpgsql
+as $$
+begin
+  if condition is not true then
+    raise exception 'ASSERTION FAILED: %', message;
+  end if;
+end;
+$$;
+
+-- Executes a statement that must fail with a specific SQLSTATE.
+create function blitz_test.expect_error(statement text, expected_state text, message text)
+returns void
+language plpgsql
+as $$
+begin
+  begin
+    execute statement;
+  exception when others then
+    if sqlstate <> expected_state then
+      raise exception 'ASSERTION FAILED: % (expected SQLSTATE %, got % - %)',
+        message, expected_state, sqlstate, sqlerrm;
+    end if;
+    return;
+  end;
+  raise exception 'ASSERTION FAILED: % (statement unexpectedly succeeded)', message;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Fixtures: two Supabase auth users. The on_auth_user_created trigger must
+-- create their profiles.
+-- ---------------------------------------------------------------------------
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, email_change, email_change_token_new, recovery_token
+) values
+  (
+    '00000000-0000-0000-0000-000000000000',
+    '11111111-1111-4111-8111-111111111111',
+    'authenticated', 'authenticated', 'alice@example.com', '', now(),
+    '{"provider":"email","providers":["email"]}', '{}', now(), now(),
+    '', '', '', ''
+  ),
+  (
+    '00000000-0000-0000-0000-000000000000',
+    '22222222-2222-4222-8222-222222222222',
+    'authenticated', 'authenticated', 'bob@example.com', '', now(),
+    '{"provider":"email","providers":["email"]}', '{}', now(), now(),
+    '', '', '', ''
+  );
+
+select blitz_test.assert(
+  (select count(*) from public.profiles
+    where id in ('11111111-1111-4111-8111-111111111111',
+                 '22222222-2222-4222-8222-222222222222')) = 2,
+  'profiles are auto-created for new auth users'
+);
+
+-- Seed application data as the migration/owner role (bypasses RLS).
+insert into public.devices (id, user_id, device_name, fcm_token) values
+  ('aaaaaaaa-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111', 'Alice phone', 'fcm-alice'),
+  ('bbbbbbbb-0000-4000-8000-000000000004', '22222222-2222-4222-8222-222222222222', 'Bob phone', 'fcm-bob');
+
+insert into public.conversations (id, user_id, title) values
+  ('aaaaaaaa-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'Alice conversation'),
+  ('bbbbbbbb-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222', 'Bob conversation');
+
+insert into public.messages (id, conversation_id, user_id, role, content) values
+  ('aaaaaaaa-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'user', 'Hello from Alice'),
+  ('bbbbbbbb-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000001', '22222222-2222-4222-8222-222222222222', 'user', 'Hello from Bob');
+
+insert into public.memories (id, user_id, kind, content, source) values
+  ('aaaaaaaa-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', 'preference', 'Alice prefers tea', 'manual'),
+  ('bbbbbbbb-0000-4000-8000-000000000003', '22222222-2222-4222-8222-222222222222', 'fact', 'Bob works at Acme', 'manual');
+
+-- ---------------------------------------------------------------------------
+-- Alice: sees only her rows.
+-- ---------------------------------------------------------------------------
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","aud":"authenticated"}', false);
+
+select blitz_test.assert((select count(*) from public.profiles) = 1, 'Alice sees exactly one profile');
+select blitz_test.assert((select id from public.profiles) = '11111111-1111-4111-8111-111111111111'::uuid, 'Alice sees her own profile');
+select blitz_test.assert((select count(*) from public.devices) = 1, 'Alice sees exactly one device');
+select blitz_test.assert((select count(*) from public.conversations) = 1, 'Alice sees exactly one conversation');
+select blitz_test.assert((select count(*) from public.messages) = 1, 'Alice sees exactly one message');
+select blitz_test.assert((select count(*) from public.memories) = 1, 'Alice sees exactly one memory');
+
+select blitz_test.assert((select count(*) from public.profiles where id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob profile');
+select blitz_test.assert((select count(*) from public.devices where user_id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob devices');
+select blitz_test.assert((select count(*) from public.conversations where user_id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob conversations');
+select blitz_test.assert((select count(*) from public.messages where user_id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob messages');
+select blitz_test.assert((select count(*) from public.memories where user_id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob memories');
+
+-- Direct client writes are denied by RLS (no write policies).
+select blitz_test.expect_error(
+  $q$insert into public.memories (user_id, kind, content, source)
+     values ('11111111-1111-4111-8111-111111111111', 'fact', 'direct write', 'manual')$q$,
+  '42501', 'Alice cannot insert memories directly');
+select blitz_test.expect_error(
+  $q$insert into public.conversations (user_id, title)
+     values ('11111111-1111-4111-8111-111111111111', 'direct write')$q$,
+  '42501', 'Alice cannot insert conversations directly');
+select blitz_test.expect_error(
+  $q$insert into public.devices (user_id, device_name)
+     values ('11111111-1111-4111-8111-111111111111', 'direct write')$q$,
+  '42501', 'Alice cannot insert devices directly');
+select blitz_test.expect_error(
+  $q$insert into public.messages (conversation_id, user_id, role, content)
+     values ('aaaaaaaa-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'user', 'direct write')$q$,
+  '42501', 'Alice cannot insert messages directly');
+
+-- Updates and deletes silently affect zero rows (no policies).
+update public.memories set content = 'hacked' where user_id = '11111111-1111-4111-8111-111111111111';
+update public.conversations set title = 'hacked' where user_id = '11111111-1111-4111-8111-111111111111';
+update public.profiles set daily_ai_request_limit = 999999 where id = '11111111-1111-4111-8111-111111111111';
+delete from public.memories where user_id = '11111111-1111-4111-8111-111111111111';
+
+reset role;
+
+select blitz_test.assert((select content from public.memories where id = 'aaaaaaaa-0000-4000-8000-000000000003') = 'Alice prefers tea', 'Alice cannot update memories directly');
+select blitz_test.assert((select title from public.conversations where id = 'aaaaaaaa-0000-4000-8000-000000000001') = 'Alice conversation', 'Alice cannot update conversations directly');
+select blitz_test.assert((select daily_ai_request_limit from public.profiles where id = '11111111-1111-4111-8111-111111111111') is null, 'Alice cannot raise her own AI quota');
+select blitz_test.assert(exists (select 1 from public.memories where id = 'aaaaaaaa-0000-4000-8000-000000000003'), 'Alice cannot delete memories directly');
+
+-- ---------------------------------------------------------------------------
+-- Bob: sees only his rows.
+-- ---------------------------------------------------------------------------
+set role authenticated;
+select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', false);
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated","aud":"authenticated"}', false);
+
+select blitz_test.assert((select count(*) from public.profiles) = 1, 'Bob sees exactly one profile');
+select blitz_test.assert((select id from public.profiles) = '22222222-2222-4222-8222-222222222222'::uuid, 'Bob sees his own profile');
+select blitz_test.assert((select count(*) from public.conversations) = 1, 'Bob sees exactly one conversation');
+select blitz_test.assert((select count(*) from public.memories where user_id = '11111111-1111-4111-8111-111111111111') = 0, 'Bob cannot read Alice memories');
+select blitz_test.assert((select count(*) from public.messages where user_id = '11111111-1111-4111-8111-111111111111') = 0, 'Bob cannot read Alice messages');
+
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Anon: no access to user data.
+-- ---------------------------------------------------------------------------
+set role anon;
+select set_config('request.jwt.claim.sub', '', false);
+select set_config('request.jwt.claims', '', false);
+
+select blitz_test.assert((select count(*) from public.profiles) = 0, 'anon sees no profiles');
+select blitz_test.assert((select count(*) from public.devices) = 0, 'anon sees no devices');
+select blitz_test.assert((select count(*) from public.conversations) = 0, 'anon sees no conversations');
+select blitz_test.assert((select count(*) from public.messages) = 0, 'anon sees no messages');
+select blitz_test.assert((select count(*) from public.memories) = 0, 'anon sees no memories');
+
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- service_role bypasses RLS. This is why backend code must scope by user_id.
+-- ---------------------------------------------------------------------------
+set role service_role;
+
+select blitz_test.assert((select count(*) from public.profiles) = 2, 'service_role sees all profiles (ownership must be enforced in code)');
+select blitz_test.assert((select count(*) from public.conversations) = 2, 'service_role sees all conversations (ownership must be enforced in code)');
+
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Soft-deleted memories disappear from client reads.
+-- ---------------------------------------------------------------------------
+update public.memories set deleted_at = now() where id = 'aaaaaaaa-0000-4000-8000-000000000003';
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","aud":"authenticated"}', false);
+select blitz_test.assert((select count(*) from public.memories) = 0, 'soft-deleted memories are hidden from clients');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Ownership integrity: child rows cannot point at another user's parent.
+-- ---------------------------------------------------------------------------
+select blitz_test.expect_error(
+  $q$insert into public.messages (conversation_id, user_id, role, content)
+     values ('bbbbbbbb-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111', 'user', 'spoofed owner')$q$,
+  '23503', 'a message owner must match the conversation owner');
+
+select blitz_test.expect_error(
+  $q$insert into public.memories (user_id, kind, content, source, source_message_id)
+     values ('11111111-1111-4111-8111-111111111111', 'fact', 'provenance spoof', 'conversation', 'bbbbbbbb-0000-4000-8000-000000000002')$q$,
+  '23503', 'memory provenance must belong to the same user');
+
+select blitz_test.expect_error(
+  $q$insert into public.devices (user_id, device_name, fcm_token)
+     values ('22222222-2222-4222-8222-222222222222', 'duplicate token', 'fcm-alice')$q$,
+  '23505', 'FCM tokens are unique across devices');
+
+rollback;

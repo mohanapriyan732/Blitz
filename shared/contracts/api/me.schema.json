@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blitz.local/contracts/api/me.schema.json",
+  "title": "MeResponse",
+  "description": "Identity of the authenticated caller, derived only from the JWT.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["user_id", "role"],
+  "properties": {
+    "user_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "email": { "type": ["string", "null"] },
+    "role": { "type": "string", "minLength": 1 }
+  }
+}
