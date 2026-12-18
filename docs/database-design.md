@@ -450,6 +450,25 @@ disable it, and that requires a database-owner credential that no application
 holds. The isolation suite must prove that `authenticated` and `service_role`
 cannot `UPDATE` or `DELETE` audit rows.
 
+### 3.6b Workflow engine tables (M4B)
+
+Implemented by `20261218090001_workflow_engine.sql`. All are user-owned
+(`user_id` on every row), UUID-keyed, UTC-timestamped and RLS-protected with
+client SELECT-only policies; writes are service-role only.
+
+| Table | Purpose | Key constraints |
+|---|---|---|
+| `workflows` | Validated plan + lifecycle status | `UQ (id, user_id)`, status CHECK, plan jsonb |
+| `workflow_steps` | One validated tool call per step | `UQ (workflow_id, sequence_number)`, composite FK to `workflows`, sequence 1-8, canonical `argument_hash`, `depends_on int[]` |
+| `workflow_executions` | Durable run with a fenced lease | one active run per workflow (partial unique), lease triple check, checkpoint/failure/retry columns |
+| `step_executions` | One attempt: fencing token, lease, tool link | `UQ (workflow_step_id, attempt_number)`, `UQ (user_id, idempotency_key)`, FK to `tool_execution_records` |
+| `approval_requests` | Human approval bound to one exact action | one pending per step (partial unique), `argument_hash`, `expires_at`, `decided_by`, `consumed_at` |
+
+Indexes support claims (`lease_expires_at` partial), retry scans
+(`workflow_steps (status, next_retry_at)`), per-user history and approval
+lookups. No credentials are stored; arguments are stored only because durable
+re-execution requires them, and they never reach audit logs.
+
 ### 3.7 Notifications, integrations, provider usage
 
 #### `notifications`

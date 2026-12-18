@@ -60,6 +60,7 @@ Blitz/
 | FastAPI data layer | Async pool, repositories, 5 resource APIs, 74 tests (M2) |
 | AI conversation engine | Chief agent, Gemini/Groq providers, memory retrieval, SSE chat (M3) |
 | Secure tool gateway | Registry, permissions, durable execution records, append-only audit, 3 read-only tools (M4A) |
+| Durable workflow engine | Planner, state machines, fenced worker, recovery, approvals (M4B) |
 | Full multi-agent graph | Not started (later milestone) |
 | Durable execution engine | Not started (M4) |
 | Android app | Not started (M5) |
@@ -85,5 +86,5 @@ Android app or in source control.
 
 ## Next step
 
-M4A is complete. The next milestone (M4B - approvals and durable workflow
-execution) awaits review - see `docs/development-roadmap.md`.
+M4B is complete. The next milestone (M4C - scheduling, dispatch and
+notifications) awaits review - see `docs/development-roadmap.md`.

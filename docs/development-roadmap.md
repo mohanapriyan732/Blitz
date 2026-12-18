@@ -1,6 +1,6 @@
 # BLITZ Development Roadmap
 
-Status: M4A complete (secure tool registry and gateway foundation). Awaiting review before M4B.
+Status: M4B complete (durable workflow execution engine). Awaiting review before M4C.
 Related: [Architecture](./architecture.md) · [Execution engine](./execution-engine.md)
 
 ---
@@ -310,23 +310,24 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M4B - approvals and durable workflow execution** (pending review).
+Next: **M4C - scheduling, dispatch and notifications** (pending review).
 
-M4A outcome (secure tool registry and gateway foundation):
+M4B outcome (durable workflow execution engine):
 
-- Typed, static tool registry (`ToolDefinition` as data, executors separate);
-  prohibited tools cannot be registered, duplicates are rejected.
-- Permission model backed by `tool_permissions` (missing/revoked/expired =
-  deny), enforced inside the gateway.
-- Gateway lifecycle with strict argument validation, canonical argument
-  hashing, timeouts, durable rate limits, idempotency, normalized errors and
-  no false success.
-- Durable `tool_execution_records` and append-only `tool_audit_logs`
-  (privileges + guard trigger).
-- Three real read-only tools: `system.get_current_time`, `memory.search`,
-  `conversation.get_summary`.
+- Five durable tables (workflows, steps, executions, step attempts, approvals)
+  with RLS, ownership FKs, claim indexes and UTC timestamps.
+- Explicit workflow/step/approval state machines enforced in services and SQL
+  predicates.
+- Leased, fenced worker: `FOR UPDATE SKIP LOCKED` claim, one bounded step per
+  invocation, stale-worker fencing, persisted checkpoints.
+- Bounded retries with exponential backoff and jitter; recovery that
+  reconciles expired attempts against the M4A tool execution ledger and never
+  blindly retries ambiguous actions.
+- Human approvals bound to the exact action hash, decided only by the owner and
+  consumed atomically by the gateway.
+- Internal worker endpoint protected by a shared worker secret.
 
-M4B preview: human approval requests bound to the exact action and input hash,
-single-use consumption, workflow/task state machines, scheduler claims and
-device commands - per `docs/execution-engine.md`. Android remains out of scope
-until a later milestone.
+M4C preview: Supabase Cron / Edge Function dispatch of the worker tick,
+approval and result notifications (FCM), device command delivery, automation
+(recurring) management, retention/purge jobs and operational metrics. Android
+remains out of scope until its own milestone.

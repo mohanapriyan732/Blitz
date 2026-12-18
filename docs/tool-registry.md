@@ -221,6 +221,11 @@ M4A status: the approval lifecycle is **not implemented yet**. Sensitive tools
 return `APPROVAL_REQUIRED` and are recorded as such; users can only self-grant
 read-only/reversible tools.
 
+M4B status: approvals are now durable. The worker creates a bound request for
+a sensitive step; the gateway consumes it atomically before execution; denial
+or expiry fails the step. There is still no push notification or on-denial
+branch (M4C).
+
 ## 7. Idempotency
 
 | `idempotency` value | Behavior |

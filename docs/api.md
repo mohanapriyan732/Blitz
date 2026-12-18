@@ -294,6 +294,45 @@ Rules:
 - History items expose the argument hash and outcome, never raw arguments or
   results.
 
+### Workflows (M4B)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/v1/workflows/plan` | Turn an instruction into a validated plan (LLM proposal only, nothing executes). |
+| POST | `/v1/workflows` | Persist a re-validated plan as a ready workflow. |
+| GET | `/v1/workflows` | The caller's workflows, paginated. |
+| GET | `/v1/workflows/{workflow_id}` | Workflow detail with steps. |
+| POST | `/v1/workflows/{workflow_id}/start` | Create the durable execution. |
+| POST | `/v1/workflows/{workflow_id}/pause` | Pause future steps. |
+| POST | `/v1/workflows/{workflow_id}/resume` | Resume. |
+| POST | `/v1/workflows/{workflow_id}/cancel` | Cancel the workflow and open approvals/steps. |
+| GET | `/v1/workflows/{workflow_id}/executions` | Execution history. |
+
+Planning requires the caller to have granted permission for every referenced
+tool. Plans are capped at 8 steps, must reference registered enabled tools,
+validate all arguments, have acyclic dependencies and contain no prohibited
+actions. A client-submitted plan is fully re-validated before saving.
+
+### Approvals (M4B)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/approvals` | Pending approvals of the caller (paginated). |
+| GET | `/v1/approvals/{approval_id}` | One approval, owner only. |
+| POST | `/v1/approvals/{approval_id}/approve` | Approve; only the owner, only while pending and unexpired. |
+| POST | `/v1/approvals/{approval_id}/reject` | Deny; the step and workflow fail. |
+
+Approval is bound to the exact tool, version and canonical argument hash. The
+LLM cannot approve; the worker cannot approve its own action; a decision is
+single-use and consumed by the gateway.
+
+### Internal worker (not a public API)
+
+`POST /internal/worker/tick` with header `X-Worker-Token: <shared secret>`
+executes at most one bounded workflow step (after recovery) and returns what
+happened. It is protected by a server-side shared secret, never a user JWT,
+and is intended for M4C's scheduler/Edge Function.
+
 ## 6. Status codes summary
 
 `200` read/replay · `201` created · `204` deleted · `400` malformed request ·

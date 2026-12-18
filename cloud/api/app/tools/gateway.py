@@ -31,7 +31,7 @@ from pydantic import ValidationError
 
 from app.config import Settings
 from app.db import Database
-from app.repositories import tool_audit, tool_execution_records, tool_permissions
+from app.repositories import approvals, tool_audit, tool_execution_records, tool_permissions
 from app.tools.base import (
     ToolContext,
     ToolDefinition,
@@ -90,6 +90,7 @@ class ToolGateway:
         tool_id: str,
         raw_arguments: dict[str, Any],
         idempotency_key: str | None = None,
+        approval_id: UUID | None = None,
     ) -> ToolExecutionOutcome:
         request_id = uuid.uuid4()
 
@@ -160,20 +161,28 @@ class ToolGateway:
             )
 
         if permission.decision is ToolPermissionDecision.APPROVAL_REQUIRED:
-            await self._record_terminal(
-                user_id=user_id,
-                request_id=request_id,
-                definition=definition,
-                digest=digest,
-                permission_decision=permission.decision,
-                approval_required=True,
-                status=ToolExecutionStatus.APPROVAL_REQUIRED,
-                error_category=ToolErrorCode.APPROVAL_REQUIRED.value,
-            )
-            raise ToolExecutionError(
-                ToolErrorCode.APPROVAL_REQUIRED,
-                "This tool requires human approval, which is not available yet",
-            )
+            granted = False
+            if approval_id is not None:
+                # Single-use consumption bound to user + exact argument hash.
+                async with self._db.connection() as conn:
+                    granted = await approvals.consume(
+                        conn, user_id, approval_id, argument_hash=digest
+                    )
+            if not granted:
+                await self._record_terminal(
+                    user_id=user_id,
+                    request_id=request_id,
+                    definition=definition,
+                    digest=digest,
+                    permission_decision=permission.decision,
+                    approval_required=True,
+                    status=ToolExecutionStatus.APPROVAL_REQUIRED,
+                    error_category=ToolErrorCode.APPROVAL_REQUIRED.value,
+                )
+                raise ToolExecutionError(
+                    ToolErrorCode.APPROVAL_REQUIRED,
+                    "This tool requires human approval",
+                )
 
         if definition.idempotency.value == "required" and not idempotency_key:
             raise ToolExecutionError(

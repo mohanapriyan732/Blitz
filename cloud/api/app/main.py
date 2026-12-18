@@ -21,19 +21,26 @@ from app.llm import ProviderRouter, build_provider_router
 from app.middleware import register_middlewares
 from app.rate_limit import InMemoryFixedWindowRateLimiter, RateLimiter
 from app.routers import (
+    approvals,
     chat,
     conversations,
     devices,
     identity,
+    internal,
     memories,
     messages,
     system,
     tools,
+    workflows,
 )
 from app.services import ChatService, ContextBuilder, MemoryService
 from app.tools.catalog import build_default_registry
 from app.tools.gateway import ToolGateway
 from app.tools.registry import ToolRegistry
+from app.workflows.approvals import ApprovalService
+from app.workflows.planner import WorkflowPlanner
+from app.workflows.service import WorkflowService
+from app.workflows.worker import WorkflowWorker
 
 logger = logging.getLogger("blitz.api")
 
@@ -105,9 +112,30 @@ def create_app(
 
         registry = tool_registry or build_default_registry()
         app.state.tool_registry = registry
-        app.state.tool_gateway = (
+        tool_gateway = (
             ToolGateway(registry=registry, db=db, settings=resolved)
             if resolved is not None
+            else None
+        )
+        app.state.tool_gateway = tool_gateway
+
+        planner = (
+            WorkflowPlanner(db=db, router=provider_router, registry=registry, settings=resolved)
+            if resolved is not None and provider_router is not None
+            else None
+        )
+        app.state.workflow_service = (
+            WorkflowService(db=db, planner=planner) if resolved is not None else None
+        )
+        app.state.approval_service = ApprovalService(db) if resolved is not None else None
+        app.state.workflow_worker = (
+            WorkflowWorker(
+                db=db,
+                gateway=tool_gateway,
+                registry=registry,
+                settings=resolved,
+            )
+            if resolved is not None and tool_gateway is not None
             else None
         )
 
@@ -142,6 +170,9 @@ def create_app(
     app.include_router(chat.router)
     app.include_router(memories.router)
     app.include_router(tools.router)
+    app.include_router(workflows.router)
+    app.include_router(approvals.router)
+    app.include_router(internal.router)
     return app
 
 

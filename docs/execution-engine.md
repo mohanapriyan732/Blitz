@@ -407,3 +407,112 @@ Counters/metrics (derived from tables and logs):
 
 These limits protect the free tier and the user from runaway work. They are
 enforced in code and reflected in the database's retry columns.
+
+## 15. M4B implementation (durable workflow engine)
+
+Implemented in `cloud/api/app/workflows`, backed by five tables: `workflows`,
+`workflow_steps`, `workflow_executions`, `step_executions`,
+`approval_requests`.
+
+### State machines
+
+| Entity | States |
+|---|---|
+| Workflow | draft, pending_approval, ready, running, paused, completed, failed, cancelled |
+| Workflow execution | pending, running, waiting_approval, paused, completed, failed, cancelled |
+| Workflow step | pending, ready, running, waiting_approval, completed, failed, retry_wait, cancelled |
+| Step attempt | running, completed, failed, cancelled |
+| Approval | pending, approved, denied, expired, consumed, cancelled |
+
+Transitions live in `app/workflows/state.py` and are enforced in services;
+SQL updates also carry `WHERE status = ...` predicates so a racing update
+cannot apply an invalid transition.
+
+### Claim and lease
+
+`claim_next()` atomically selects one runnable execution with an eligible step
+and leases it:
+
+```sql
+with candidate as (
+  select we.id from public.workflow_executions we
+  where we.status in ('pending','running')
+    and (we.lease_expires_at is null or we.lease_expires_at < now())
+    and exists (select 1 from public.workflow_steps ws
+                where ws.workflow_id = we.workflow_id
+                  and ws.status in ('ready','retry_wait')
+                  and (ws.next_retry_at is null or ws.next_retry_at <= now()))
+  order by we.created_at
+  for update skip locked
+  limit 1
+)
+update public.workflow_executions we
+   set status='running', lease_owner=$1, lease_token=gen_random_uuid(),
+       lease_expires_at=now() + $2 * interval '1 second', claimed_at=now()
+  from candidate where we.id = candidate.id
+returning we.*;
+```
+
+The worker then creates one `step_executions` attempt (with its own fencing
+`lease_token`) and extends the execution lease to cover the tool timeout plus
+overhead. **One tick executes at most one bounded step.**
+
+### Completion fencing
+
+Attempt completion and lease clearing use `WHERE id = $1 AND lease_token = $2
+AND status = 'running'`. A stale worker whose lease expired affects 0 rows and
+its result is discarded - it can never overwrite a newer worker's state.
+
+### Retry
+
+Transient, rate-limit, timeout and resource failures retry with exponential
+backoff (base 2 s, cap 300 s, ±20 % jitter) while attempts remain and the tool
+is not `idempotency=none`. Ambiguous outcomes never retry blindly. Permanent,
+permission and authentication failures fail the step and the workflow.
+`next_retry_at` is persisted on the step.
+
+### Recovery
+
+`recover_expired_leases()` locks expired attempts with `FOR UPDATE SKIP
+LOCKED` and reconciles them against the M4A tool execution record that shares
+the attempt's idempotency key:
+
+| Tool record | Action |
+|---|---|
+| none | Tool never ran: retry if attempts remain, else fail |
+| succeeded | Adopt the result, complete the step, settle the workflow |
+| running | Ambiguous: fail the step (no blind retry) |
+| failed, retryable, idempotent tool | Schedule retry |
+| failed, permanent | Fail step and workflow |
+
+An execution lease is cleared only when it is actually expired, so a newer
+worker's lease is never removed.
+
+### Approvals
+
+Approval requests bind `(user_id, workflow_id, step_id, tool_id, tool_version,
+argument_hash, expires_at)` and are single-use. The worker creates one when a
+sensitive step becomes eligible. A human decides through `/v1/approvals`; the
+LLM has no route. The **gateway** consumes the approval atomically
+(`UPDATE ... WHERE status='approved' AND consumed_at IS NULL AND expires_at >
+now() AND argument_hash = ...`), so changed arguments or a reused grant cannot
+execute. Denial or expiry fails the step and the workflow.
+
+### Worker interface
+
+`POST /internal/worker/tick` (shared worker secret, never a user JWT) performs
+recovery plus at most one step and returns what happened. M4C can invoke it
+from Supabase Cron or an Edge Function; no always-running process is required.
+
+### M4B limitations
+
+- A denied or expired approval fails the whole workflow; there is no
+  on-denial branch.
+- Cancellation is cooperative: a step already executing finishes and is
+  recorded.
+- `workflow_steps.arguments` are stored (required for durable re-execution) in
+  a service-only, user-scoped table and are never written to audit logs.
+- The worker runs in-process when invoked; scheduling/dispatch is M4C.
+- No approval push/in-app notifications yet (M4C).
+- `depends_on` uses sequence numbers validated by the planner rather than a
+  normalized dependency table.

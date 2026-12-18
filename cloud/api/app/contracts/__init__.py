@@ -1,6 +1,7 @@
 """Typed cross-service contracts used by the API."""
 
 from app.contracts.api import (
+    ApprovalResponse,
     ChatRequest,
     ChatResponse,
     ChatStreamDelta,
@@ -30,9 +31,19 @@ from app.contracts.api import (
     ToolPermissionResponse,
     ToolPermissionUpdate,
     UsageResponse,
+    WorkerTickResponse,
+    WorkflowCreate,
+    WorkflowDetailResponse,
+    WorkflowExecutionResponse,
+    WorkflowPlanRequest,
+    WorkflowPlanResponse,
+    WorkflowPlanStep,
+    WorkflowResponse,
+    WorkflowStepResponse,
 )
 
 __all__ = [
+    "ApprovalResponse",
     "ChatRequest",
     "ChatResponse",
     "ChatStreamDelta",
@@ -62,4 +73,13 @@ __all__ = [
     "ToolPermissionResponse",
     "ToolPermissionUpdate",
     "UsageResponse",
+    "WorkerTickResponse",
+    "WorkflowCreate",
+    "WorkflowDetailResponse",
+    "WorkflowExecutionResponse",
+    "WorkflowPlanRequest",
+    "WorkflowPlanResponse",
+    "WorkflowPlanStep",
+    "WorkflowResponse",
+    "WorkflowStepResponse",
 ]

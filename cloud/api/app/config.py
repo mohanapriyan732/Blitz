@@ -69,6 +69,13 @@ class Settings:
     memory_context_limit: int = 5
     memory_auto_max_chars: int = 500
 
+    # Workflow execution (M4B).
+    workflow_lease_seconds: int = 900
+    workflow_recovery_limit: int = 5
+    workflow_max_attempts: int = 3
+    approval_ttl_seconds: int = 86_400
+    internal_worker_secret: str = ""
+
 
 def _required(value: str, name: str) -> str:
     if not value:
@@ -123,4 +130,11 @@ def get_settings() -> Settings:
         context_chars_per_token=_int_env("CONTEXT_CHARS_PER_TOKEN", 4),
         memory_context_limit=_int_env("MEMORY_CONTEXT_LIMIT", 5),
         memory_auto_max_chars=_int_env("MEMORY_AUTO_MAX_CHARS", 500),
+        workflow_lease_seconds=_int_env("WORKFLOW_LEASE_SECONDS", 900),
+        workflow_recovery_limit=_int_env("WORKFLOW_RECOVERY_LIMIT", 5),
+        workflow_max_attempts=_int_env("WORKFLOW_MAX_ATTEMPTS", 3),
+        approval_ttl_seconds=_int_env("APPROVAL_TTL_SECONDS", 86_400),
+        internal_worker_secret=(
+            os.getenv("INTERNAL_WORKER_SECRET", "") or os.getenv("INTERNAL_DISPATCH_SECRET", "")
+        ),
     )

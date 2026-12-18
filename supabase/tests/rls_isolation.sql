@@ -113,6 +113,35 @@ values
    'system.get_current_time', '1.0.0', repeat('a', 64),
    'allowed', false, 'succeeded', now(), now(), 1);
 
+insert into public.workflows (id, user_id, title, status, plan) values
+  ('cccccccc-0000-4000-8000-000000000001',
+   '11111111-1111-4111-8111-111111111111', 'Alice workflow', 'running', '{}');
+
+insert into public.workflow_steps
+  (id, workflow_id, user_id, sequence_number, tool_id, tool_version,
+   argument_hash, status)
+values
+  ('cccccccc-0000-4000-8000-000000000002',
+   'cccccccc-0000-4000-8000-000000000001',
+   '11111111-1111-4111-8111-111111111111', 1, 'system.get_current_time',
+   '1.0.0', repeat('b', 64), 'running');
+
+insert into public.workflow_executions (id, workflow_id, user_id, status) values
+  ('cccccccc-0000-4000-8000-000000000003',
+   'cccccccc-0000-4000-8000-000000000001',
+   '11111111-1111-4111-8111-111111111111', 'running');
+
+insert into public.approval_requests
+  (user_id, workflow_id, workflow_execution_id, workflow_step_id, tool_id,
+   tool_version, argument_hash, action_summary, expires_at)
+values
+  ('11111111-1111-4111-8111-111111111111',
+   'cccccccc-0000-4000-8000-000000000001',
+   'cccccccc-0000-4000-8000-000000000003',
+   'cccccccc-0000-4000-8000-000000000002',
+   'system.get_current_time', '1.0.0', repeat('b', 64), 'Run tool',
+   now() + interval '1 day');
+
 -- ---------------------------------------------------------------------------
 -- Alice: sees only her rows.
 -- ---------------------------------------------------------------------------
@@ -142,6 +171,16 @@ select blitz_test.expect_error(
   $q$insert into public.tool_permissions (user_id, tool_id, decision)
      values ('11111111-1111-4111-8111-111111111111', 'test.echo', 'allowed')$q$,
   '42501', 'clients cannot write permissions directly');
+select blitz_test.assert((select count(*) from public.workflows) = 1, 'Alice sees her workflow');
+select blitz_test.assert((select count(*) from public.workflow_steps) = 1, 'Alice sees her workflow steps');
+select blitz_test.assert((select count(*) from public.workflow_executions) = 1, 'Alice sees her executions');
+select blitz_test.assert((select count(*) from public.approval_requests) = 1, 'Alice sees her approvals');
+select blitz_test.expect_error(
+  $q$insert into public.workflows (user_id, title) values ('11111111-1111-4111-8111-111111111111', 'direct')$q$,
+  '42501', 'clients cannot create workflows directly');
+select blitz_test.expect_error(
+  $q$update public.approval_requests set status = 'approved'$q$,
+  '42501', 'clients cannot decide approvals directly');
 
 -- Direct client writes are denied by RLS (no write policies).
 select blitz_test.expect_error(
@@ -188,6 +227,10 @@ select blitz_test.assert((select count(*) from public.memories where user_id = '
 select blitz_test.assert((select count(*) from public.messages where user_id = '11111111-1111-4111-8111-111111111111') = 0, 'Bob cannot read Alice messages');
 select blitz_test.assert((select count(*) from public.tool_permissions) = 1, 'Bob sees only his tool permission');
 select blitz_test.assert((select count(*) from public.tool_audit_logs) = 0, 'Bob cannot read Alice audit rows');
+select blitz_test.assert((select count(*) from public.workflows) = 0, 'Bob cannot read Alice workflows');
+select blitz_test.assert((select count(*) from public.workflow_steps) = 0, 'Bob cannot read Alice steps');
+select blitz_test.assert((select count(*) from public.workflow_executions) = 0, 'Bob cannot read Alice executions');
+select blitz_test.assert((select count(*) from public.approval_requests) = 0, 'Bob cannot read Alice approvals');
 
 reset role;
 
@@ -208,6 +251,8 @@ select blitz_test.assert((select count(*) from public.tool_permissions) = 0, 'an
 select blitz_test.expect_error(
   'select * from public.tool_audit_logs',
   '42501', 'anon cannot read audit logs');
+select blitz_test.assert((select count(*) from public.workflows) = 0, 'anon sees no workflows');
+select blitz_test.assert((select count(*) from public.approval_requests) = 0, 'anon sees no approvals');
 
 reset role;
 
@@ -222,6 +267,8 @@ select blitz_test.assert((select count(*) from public.provider_usage) = 1, 'serv
 select blitz_test.assert((select count(*) from public.tool_permissions) = 2, 'service_role sees all tool permissions');
 select blitz_test.assert((select count(*) from public.tool_execution_records) = 1, 'service_role sees execution records');
 select blitz_test.assert((select count(*) from public.tool_audit_logs) = 1, 'service_role sees audit logs');
+select blitz_test.assert((select count(*) from public.workflows) = 1, 'service_role sees workflows');
+select blitz_test.assert((select count(*) from public.approval_requests) = 1, 'service_role sees approvals');
 select blitz_test.expect_error(
   $q$update public.tool_audit_logs set status = 'failed'$q$,
   '42501', 'service_role cannot update audit logs');

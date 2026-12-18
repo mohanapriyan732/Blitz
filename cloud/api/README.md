@@ -40,6 +40,13 @@ app/
 │   ├── context.py     History window, token budget, delimiters
 │   ├── memory.py      Retrieval + selective, validated memory capture
 │   └── chat.py        Conversation pipeline (JSON + SSE streaming)
+├── workflows/
+│   ├── state.py       Workflow/step/approval state machines
+│   ├── errors.py      Error categories, retry policy, backoff
+│   ├── planner.py     LLM plan proposal + strict validation
+│   ├── service.py     Workflow lifecycle (start/pause/resume/cancel)
+│   ├── approvals.py   Human approval decisions
+│   └── worker.py      Durable claim/lease/execute/recover (one step per tick)
 ├── contracts/         Typed request/response models
 ├── repositories/      SQL scoped by the verified user id
 └── routers/           system, identity, devices, conversations, messages,

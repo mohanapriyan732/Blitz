@@ -1,8 +1,9 @@
 """FastAPI dependencies shared by routers."""
 
-from typing import Annotated
+import secrets
+from typing import Annotated, Any
 
-from fastapi import Depends, Query, Request
+from fastapi import Depends, Header, Query, Request
 
 from app.auth import AuthenticatedUser, get_current_user
 from app.config import Settings, get_settings
@@ -59,3 +60,53 @@ async def pagination(
 
 
 PaginationDep = Annotated[PaginationParams, Depends(pagination)]
+
+
+def get_workflow_service(request: Request):
+    from app.workflows.service import WorkflowService
+
+    service = getattr(request.app.state, "workflow_service", None)
+    if not isinstance(service, WorkflowService):
+        raise ApiError(
+            503, ErrorCode.SERVICE_UNAVAILABLE, "The workflow service is not configured."
+        )
+    return service
+
+
+def get_approval_service(request: Request):
+    from app.workflows.approvals import ApprovalService
+
+    service = getattr(request.app.state, "approval_service", None)
+    if not isinstance(service, ApprovalService):
+        raise ApiError(
+            503, ErrorCode.SERVICE_UNAVAILABLE, "The approval service is not configured."
+        )
+    return service
+
+
+def get_workflow_worker(request: Request):
+    from app.workflows.worker import WorkflowWorker
+
+    worker = getattr(request.app.state, "workflow_worker", None)
+    if not isinstance(worker, WorkflowWorker):
+        raise ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "The workflow worker is not configured.")
+    return worker
+
+
+WorkflowServiceDep = Annotated[Any, Depends(get_workflow_service)]
+ApprovalServiceDep = Annotated[Any, Depends(get_approval_service)]
+WorkflowWorkerDep = Annotated[Any, Depends(get_workflow_worker)]
+
+
+def require_internal_worker(
+    request: Request, x_worker_token: Annotated[str | None, Header()] = None
+) -> None:
+    """Shared-secret auth for the internal worker endpoint."""
+    settings = getattr(request.app.state, "settings", None)
+    expected = settings.internal_worker_secret if settings is not None else ""
+    if (
+        not expected
+        or x_worker_token is None
+        or not secrets.compare_digest(x_worker_token, expected)
+    ):
+        raise ApiError(401, ErrorCode.UNAUTHORIZED, "Invalid worker credentials")

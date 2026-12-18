@@ -274,3 +274,105 @@ class ToolPermissionResponse(ContractModel):
     expires_at: datetime | None = None
     revoked_at: datetime | None = None
     updated_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Workflows and approvals (M4B)
+# ---------------------------------------------------------------------------
+
+
+class WorkflowPlanRequest(ContractModel):
+    instruction: str = Field(min_length=3, max_length=2_000)
+
+
+class WorkflowPlanStep(ContractModel):
+    sequence: int = Field(ge=1, le=8)
+    tool_id: str
+    tool_version: str
+    arguments: dict[str, Any]
+    argument_hash: str
+    depends_on: list[int] = Field(default_factory=list)
+    requires_approval: bool = False
+    reason: str = ""
+
+
+class WorkflowPlanResponse(ContractModel):
+    feasible: bool
+    goal: str
+    explanation: str = ""
+    steps: list[WorkflowPlanStep] = Field(default_factory=list)
+
+
+class WorkflowCreate(ContractModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=2_000)
+    plan: WorkflowPlanResponse
+
+
+class WorkflowStepResponse(ContractModel):
+    id: uuid.UUID
+    sequence_number: int
+    tool_id: str
+    tool_version: str
+    status: str
+    requires_approval: bool
+    attempt_count: int
+    max_attempts: int
+    next_retry_at: datetime | None = None
+    last_error_category: str | None = None
+    argument_hash: str
+    depends_on: list[int]
+
+
+class WorkflowResponse(ContractModel):
+    id: uuid.UUID
+    title: str
+    description: str
+    status: str
+    goal: str
+    step_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class WorkflowDetailResponse(WorkflowResponse):
+    steps: list[WorkflowStepResponse]
+
+
+class WorkflowExecutionResponse(ContractModel):
+    id: uuid.UUID
+    workflow_id: uuid.UUID
+    status: str
+    current_step_sequence: int | None = None
+    retry_count: int
+    failure: dict[str, Any] | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ApprovalResponse(ContractModel):
+    id: uuid.UUID
+    workflow_id: uuid.UUID
+    workflow_execution_id: uuid.UUID
+    workflow_step_id: uuid.UUID
+    tool_id: str
+    tool_version: str
+    argument_hash: str
+    action_summary: str
+    status: str
+    expires_at: datetime
+    decided_by: uuid.UUID | None = None
+    decided_at: datetime | None = None
+    consumed_at: datetime | None = None
+    created_at: datetime
+
+
+class WorkerTickResponse(ContractModel):
+    claimed: bool
+    recovered: int = 0
+    workflow_execution_id: uuid.UUID | None = None
+    step_id: uuid.UUID | None = None
+    action: str = "idle"
+    tool_status: str | None = None

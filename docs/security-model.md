@@ -84,6 +84,11 @@ Threat model (summary):
   stale (>60 s) or replayed requests.
 - FastAPI and Edge Functions use the service-role key only server-side.
 
+M4B adds `POST /internal/worker/tick`, authenticated by a shared worker secret
+(`INTERNAL_WORKER_SECRET`, falling back to `INTERNAL_DISPATCH_SECRET`) compared
+in constant time. It is never reachable with a user JWT. HMAC-signed requests
+with replay protection are the M4C hardening target.
+
 ### Service-role access (critical)
 
 The service role bypasses RLS. It is therefore **not a security boundary** for
