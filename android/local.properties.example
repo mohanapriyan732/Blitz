@@ -1,0 +1,5 @@
+# Koin/credentials are intentionally NOT placed here.
+# Copy the keys below from your local environment; this file is gitignored.
+blitz.apiBaseUrl=http://10.0.2.2:8000/
+blitz.supabaseUrl=
+blitz.supabaseAnonKey=

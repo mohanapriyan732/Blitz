@@ -1,0 +1,198 @@
+package com.blitz.app.ui.screens
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.blitz.app.AppContainer
+import com.blitz.app.conversation.AssistantViewModel
+import com.blitz.app.data.model.Message
+import com.blitz.app.voice.SpeechController
+import com.blitz.app.voice.VoiceController
+import com.blitz.app.voice.VoiceState
+
+@Composable
+fun AssistantScreen(container: AppContainer) {
+    val vm: AssistantViewModel = viewModel { AssistantViewModel(container) }
+    val state by vm.state.collectAsState()
+    var draft by remember { mutableStateOf("") }
+    val voice = remember { VoiceController(container.androidContext()) }
+    val speech = remember { SpeechController(container.androidContext()) }
+    val voiceState by voice.state.collectAsState()
+    val speechState by speech.state.collectAsState()
+    val listState = rememberLazyListState()
+    val settings = remember { com.blitz.app.settings.SettingsStore(container.androidContext()) }
+    val voiceReplies by settings.voiceRepliesFlow.collectAsState(initial = false)
+    var lastSpokenId by remember { mutableStateOf<String?>(null) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) voice.start() }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            voice.destroy()
+            speech.shutdown()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        vm.loadConversations()
+        state.activeConversationId?.let(vm::openConversation)
+    }
+    LaunchedEffect(state.messages.size, state.streamingText) {
+        if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.size - 1)
+    }
+    LaunchedEffect(voiceState) {
+        if (voiceState is VoiceState.Result) draft = (voiceState as VoiceState.Result).text
+    }
+    LaunchedEffect(state.messages, voiceReplies) {
+        val latest = state.messages.lastOrNull { it.role == "assistant" }
+        if (voiceReplies && latest != null && latest.id != lastSpokenId) {
+            lastSpokenId = latest.id
+            speech.speak(latest.content)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Assistant", style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { vm.newConversation() }) { Text("New") }
+        }
+        if (state.conversations.isNotEmpty()) {
+            androidx.compose.foundation.lazy.LazyRow {
+                items(state.conversations.take(8)) { conversation ->
+                    androidx.compose.material3.FilterChip(
+                        selected = conversation.id == state.activeConversationId,
+                        onClick = { vm.openConversation(conversation.id) },
+                        label = { Text(conversation.title.ifBlank { "Conversation" }, maxLines = 1) },
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(state.messages, key = { it.id }) { message -> MessageBubble(message) }
+            if (state.isStreaming || state.streamingText.isNotBlank()) {
+                item {
+                    MessageBubble(
+                        Message(
+                            id = "streaming",
+                            conversationId = state.activeConversationId.orEmpty(),
+                            role = "assistant",
+                            content = state.streamingText.ifBlank { "…" },
+                            createdAt = "",
+                        )
+                    )
+                }
+            }
+        }
+
+        state.error?.let { error ->
+            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            if (state.retry != null) TextButton(onClick = { vm.retry() }) { Text("Retry") }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                label = { Text("Message BLITZ") },
+                maxLines = 4,
+                enabled = !state.isStreaming,
+            )
+            Button(
+                onClick = {
+                    if (draft.isNotBlank()) {
+                        vm.send(draft.trim())
+                        draft = ""
+                    }
+                },
+                enabled = draft.isNotBlank() && state.activeConversationId != null && !state.isStreaming,
+                modifier = Modifier.padding(start = 8.dp),
+            ) { Text("Send") }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = {
+                    if (voiceState is VoiceState.Listening) voice.stop()
+                    else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                enabled = voice.supported,
+            ) {
+                Text(if (voiceState is VoiceState.Listening) "Stop listening" else "Hold to speak")
+            }
+            TextButton(onClick = { voice.cancel() }) { Text("Cancel") }
+            TextButton(onClick = {
+                val text = state.messages.lastOrNull { it.role == "assistant" }?.content
+                if (!text.isNullOrBlank()) speech.speak(text)
+            }) { Text(if (speechState is com.blitz.app.voice.SpeechState.Speaking) "Stop speech" else "Speak reply") }
+        }
+        if (voiceState is VoiceState.Error) {
+            Text((voiceState as VoiceState.Error).message, color = MaterialTheme.colorScheme.error)
+        }
+        if (!voice.supported) Text("Voice input is not supported on this device", style = MaterialTheme.typography.bodyMedium)
+        if (state.isLoading) CircularProgressIndicator(modifier = Modifier.padding(8.dp))
+    }
+}
+
+@Composable
+private fun MessageBubble(message: Message) {
+    val isUser = message.role == "user"
+    val background = if (isUser) MaterialTheme.colorScheme.primaryContainer
+    else MaterialTheme.colorScheme.surfaceVariant
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = background),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(0.86f),
+        ) {
+            Text(
+                message.content,
+                modifier = Modifier.padding(12.dp),
+                color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+private fun AppContainer.androidContext() = com.blitz.app.BlitzAppContextHolder.context

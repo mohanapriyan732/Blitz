@@ -1,6 +1,6 @@
 # BLITZ Development Roadmap
 
-Status: M4C complete (scheduling and cloud automation). Awaiting review before the next milestone.
+Status: M5 complete (Android application foundation). Awaiting review before M6.
 Related: [Architecture](./architecture.md) · [Execution engine](./execution-engine.md)
 
 ---
@@ -310,8 +310,16 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M5 - Android client** (pending review), with any remaining notification
-delivery (FCM) and device command execution handled in that milestone.
+Next: **M6** (pending review) - push notifications/FCM, richer device actions
+and memory/integrations surfaces.
+
+M5 outcome: first functional Compose client with Supabase authentication,
+Keystore-backed sessions, device registration, text + SSE chat, push-to-talk,
+TTS, activity/approvals/notifications/settings screens, WorkManager command
+polling, Room cache and 25 passing JVM tests.
+
+Deferred: emulator/device instrumentation run, FCM, alarms/timers/reminders,
+automation creation UI, memory centre and OAuth providers.
 
 M4C outcome (scheduling and cloud automation):
 

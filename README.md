@@ -62,6 +62,7 @@ Blitz/
 | Secure tool gateway | Registry, permissions, durable execution records, append-only audit, 3 read-only tools (M4A) |
 | Durable workflow engine | Planner, state machines, fenced worker, recovery, approvals (M4B) |
 | Scheduling and cloud automation | Automations, HMAC dispatch, notifications, device command contract (M4C) |
+| Android app | Compose client, auth, chat/SSE, voice, activity, approvals, notifications, device commands (M5) |
 | Full multi-agent graph | Not started (later milestone) |
 | Durable execution engine | Not started (M4) |
 | Android app | Not started (M5) |
