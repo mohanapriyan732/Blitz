@@ -22,18 +22,26 @@ from app.middleware import register_middlewares
 from app.rate_limit import InMemoryFixedWindowRateLimiter, RateLimiter
 from app.routers import (
     approvals,
+    automations,
     chat,
     conversations,
+    device_commands,
     devices,
     identity,
     internal,
     memories,
     messages,
+    notifications,
     system,
     tools,
     workflows,
 )
+from app.scheduling.ops import OpsService
+from app.scheduling.retention import RetentionService
+from app.scheduling.service import SchedulerService
 from app.services import ChatService, ContextBuilder, MemoryService
+from app.services.device_commands import DeviceCommandService
+from app.services.notifications import NotificationService
 from app.tools.catalog import build_default_registry
 from app.tools.gateway import ToolGateway
 from app.tools.registry import ToolRegistry
@@ -128,12 +136,27 @@ def create_app(
             WorkflowService(db=db, planner=planner) if resolved is not None else None
         )
         app.state.approval_service = ApprovalService(db) if resolved is not None else None
+        notification_service = NotificationService(db) if resolved is not None else None
+        app.state.notification_service = notification_service
+        app.state.device_command_service = (
+            DeviceCommandService(db=db, settings=resolved) if resolved is not None else None
+        )
+        app.state.scheduler = (
+            SchedulerService(db=db, settings=resolved, notifier=notification_service)
+            if resolved is not None and notification_service is not None
+            else None
+        )
+        app.state.ops = OpsService(db) if resolved is not None else None
+        app.state.retention = (
+            RetentionService(db=db, settings=resolved) if resolved is not None else None
+        )
         app.state.workflow_worker = (
             WorkflowWorker(
                 db=db,
                 gateway=tool_gateway,
                 registry=registry,
                 settings=resolved,
+                notifier=notification_service,
             )
             if resolved is not None and tool_gateway is not None
             else None
@@ -173,6 +196,9 @@ def create_app(
     app.include_router(workflows.router)
     app.include_router(approvals.router)
     app.include_router(internal.router)
+    app.include_router(automations.router)
+    app.include_router(notifications.router)
+    app.include_router(device_commands.router)
     return app
 
 

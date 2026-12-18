@@ -226,6 +226,13 @@ a sensitive step; the gateway consumes it atomically before execution; denial
 or expiry fails the step. There is still no push notification or on-denial
 branch (M4C).
 
+M4C status: scheduled runs reuse this path unchanged. A scheduled workflow
+instance re-checks current tool permissions at execution time through the
+M4A gateway; revocation after planning blocks the next step. Sensitive steps
+still require the same human approval. Device commands never execute arbitrary
+tools - only the explicit `device.*` allowlist in
+`app/services/device_commands.py`, and only a device ack confirms execution.
+
 ## 7. Idempotency
 
 | `idempotency` value | Behavior |

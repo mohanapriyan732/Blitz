@@ -1,6 +1,6 @@
 # BLITZ Development Roadmap
 
-Status: M4B complete (durable workflow execution engine). Awaiting review before M4C.
+Status: M4C complete (scheduling and cloud automation). Awaiting review before the next milestone.
 Related: [Architecture](./architecture.md) · [Execution engine](./execution-engine.md)
 
 ---
@@ -310,24 +310,21 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M4C - scheduling, dispatch and notifications** (pending review).
+Next: **M5 - Android client** (pending review), with any remaining notification
+delivery (FCM) and device command execution handled in that milestone.
 
-M4B outcome (durable workflow execution engine):
+M4C outcome (scheduling and cloud automation):
 
-- Five durable tables (workflows, steps, executions, step attempts, approvals)
-  with RLS, ownership FKs, claim indexes and UTC timestamps.
-- Explicit workflow/step/approval state machines enforced in services and SQL
-  predicates.
-- Leased, fenced worker: `FOR UPDATE SKIP LOCKED` claim, one bounded step per
-  invocation, stale-worker fencing, persisted checkpoints.
-- Bounded retries with exponential backoff and jitter; recovery that
-  reconciles expired attempts against the M4A tool execution ledger and never
-  blindly retries ambiguous actions.
-- Human approvals bound to the exact action hash, decided only by the owner and
-  consumed atomically by the gateway.
-- Internal worker endpoint protected by a shared worker secret.
+- Durable automations with validated restricted recurrence, IANA timezone and
+  explicit DST/misfire policies; one-time and recurring schedules.
+- Atomic `FOR UPDATE SKIP LOCKED` claim, occurrence uniqueness, workflow cloning
+  through the M4B execution system and bounded catch-up.
+- Signed internal dispatch (HMAC-SHA256, timestamp, nonce, body digest, durable
+  replay protection) replacing the static worker token; TypeScript Edge Function
+  and Cron setup documentation.
+- Durable in-app notifications with event de-duplication; cloud device-command
+  contract with device-only acknowledgement.
+- Operational metrics and conservative retention.
 
-M4C preview: Supabase Cron / Edge Function dispatch of the worker tick,
-approval and result notifications (FCM), device command delivery, automation
-(recurring) management, retention/purge jobs and operational metrics. Android
-remains out of scope until its own milestone.
+Deferred: FCM push delivery, deep links, approval notifications on Android,
+and actual Supabase Cron/Edge Function execution testing.

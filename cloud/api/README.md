@@ -47,10 +47,17 @@ app/
 │   ├── service.py     Workflow lifecycle (start/pause/resume/cancel)
 │   ├── approvals.py   Human approval decisions
 │   └── worker.py      Durable claim/lease/execute/recover (one step per tick)
+├── scheduling/
+│   ├── recurrence.py  Validated schedule format + DST resolution
+│   ├── service.py     Automation lifecycle + atomic dispatch
+│   ├── ops.py         Operational counts
+│   └── retention.py   Conservative retention pass
+└── security/hmac.py   Signed internal dispatch (timestamp/nonce/digest)
 ├── contracts/         Typed request/response models
 ├── repositories/      SQL scoped by the verified user id
 └── routers/           system, identity, devices, conversations, messages,
-                       chat, memories, tools
+                       chat, memories, tools, workflows, approvals,
+                       automations, notifications, device_commands, internal
 ```
 
 Run:

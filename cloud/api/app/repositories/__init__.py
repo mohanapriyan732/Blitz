@@ -1,4 +1,4 @@
-"""Repositories: SQL access scoped by the authenticated user.
+"""Repositories: SQL access scoped by the verified user id.
 
 Rules enforced in every module:
 - ``user_id`` is always a required argument and always appears in the WHERE
@@ -9,25 +9,41 @@ Rules enforced in every module:
 """
 
 from app.repositories import (
+    approvals,
+    automations,
     conversations,
+    device_commands,
     devices,
+    dispatch_replays,
     memories,
     messages,
+    notifications,
     profiles,
     provider_usage,
+    scheduled_occurrences,
     tool_audit,
     tool_execution_records,
     tool_permissions,
+    workflow_executions,
+    workflows,
 )
 
 __all__ = [
+    "approvals",
+    "automations",
     "conversations",
+    "device_commands",
     "devices",
+    "dispatch_replays",
     "memories",
     "messages",
+    "notifications",
     "profiles",
     "provider_usage",
+    "scheduled_occurrences",
     "tool_audit",
     "tool_execution_records",
     "tool_permissions",
+    "workflow_executions",
+    "workflows",
 ]

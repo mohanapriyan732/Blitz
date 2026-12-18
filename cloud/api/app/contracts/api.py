@@ -9,7 +9,12 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 
 
 class ContractModel(BaseModel):
@@ -376,3 +381,121 @@ class WorkerTickResponse(ContractModel):
     step_id: uuid.UUID | None = None
     action: str = "idle"
     tool_status: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Scheduling, notifications, device commands (M4C)
+# ---------------------------------------------------------------------------
+
+
+class AutomationCreate(ContractModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=2000)
+    workflow_id: uuid.UUID
+    schedule: dict[str, Any]
+    timezone: str = Field(min_length=1, max_length=64)
+    misfire_policy: Literal["skip", "coalesce", "catch_up"] = "skip"
+    max_catch_up: int = Field(default=3, ge=0, le=10)
+    ends_at: datetime | None = None
+
+
+class AutomationUpdate(ContractModel):
+    schedule: dict[str, Any]
+    timezone: str = Field(min_length=1, max_length=64)
+    misfire_policy: Literal["skip", "coalesce", "catch_up"]
+    max_catch_up: int = Field(ge=0, le=10)
+
+
+class AutomationResponse(ContractModel):
+    id: uuid.UUID
+    workflow_id: uuid.UUID
+    title: str
+    description: str
+    kind: str
+    schedule: dict[str, Any]
+    timezone: str
+    status: str
+    misfire_policy: str
+    max_catch_up: int
+    next_run_at: datetime | None = None
+    last_run_at: datetime | None = None
+    ends_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ScheduledOccurrenceResponse(ContractModel):
+    id: uuid.UUID
+    automation_id: uuid.UUID
+    occurrence_at: datetime
+    status: str
+    workflow_execution_id: uuid.UUID | None = None
+    created_at: datetime
+
+
+class NotificationResponse(ContractModel):
+    id: uuid.UUID
+    type: str
+    title: str
+    body: str
+    workflow_id: uuid.UUID | None = None
+    workflow_execution_id: uuid.UUID | None = None
+    automation_id: uuid.UUID | None = None
+    approval_id: uuid.UUID | None = None
+    read_at: datetime | None = None
+    created_at: datetime
+
+
+class DeviceCommandCreate(ContractModel):
+    device_id: uuid.UUID
+    tool_id: str = Field(min_length=1, max_length=100)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    idempotency_key: str = Field(min_length=1, max_length=200)
+    ttl_seconds: int = Field(default=600, ge=30, le=86_400)
+
+
+class DeviceCommandResponse(ContractModel):
+    id: uuid.UUID
+    device_id: uuid.UUID
+    tool_id: str
+    tool_version: str
+    payload: dict[str, Any]
+    status: str
+    idempotency_key: str
+    expires_at: datetime
+    delivered_at: datetime | None = None
+    acked_at: datetime | None = None
+    result: dict[str, Any] | None = None
+    error_category: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class DeviceAckRequest(ContractModel):
+    result: dict[str, Any] | None = None
+    error_category: str | None = Field(default=None, max_length=100)
+
+    @model_validator(mode="after")
+    def _exactly_one(self):
+        if (self.result is None) == (self.error_category is None):
+            raise ValueError("provide exactly one of result or error_category")
+        return self
+
+
+class DispatchResponse(ContractModel):
+    claimed: int
+    dispatched: int
+    skipped: int
+    failed: int
+    workflow_execution_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
+class OpsMetricsResponse(ContractModel):
+    due_schedules: int
+    pending_occurrences: int
+    pending_workflows: int
+    expired_leases: int
+    retry_backlog: int
+    failed_workflows: int
+    pending_notifications: int
+    pending_device_commands: int

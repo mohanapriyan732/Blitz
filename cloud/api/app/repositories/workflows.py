@@ -391,3 +391,34 @@ async def status_counts(
         user_id,
     )
     return {row["status"]: row["count"] for row in rows}
+
+
+async def clone_workflow_instance(
+    conn: asyncpg.Connection, user_id: UUID, source_id: UUID
+) -> WorkflowRecord | None:
+    """Clone a workflow definition into a fresh instance for a scheduled run."""
+    source = await get(conn, user_id, source_id)
+    if source is None:
+        return None
+    steps = await get_steps(conn, user_id, source_id)
+    instance, _ = await create_with_steps(
+        conn,
+        user_id,
+        title=source.title,
+        description=source.description,
+        plan=source.plan,
+        steps=[
+            {
+                "sequence_number": step.sequence_number,
+                "tool_id": step.tool_id,
+                "tool_version": step.tool_version,
+                "arguments": step.arguments,
+                "argument_hash": step.argument_hash,
+                "depends_on": step.depends_on,
+                "requires_approval": step.requires_approval,
+                "max_attempts": step.max_attempts,
+            }
+            for step in steps
+        ],
+    )
+    return instance

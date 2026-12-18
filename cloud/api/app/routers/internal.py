@@ -1,7 +1,7 @@
-"""Internal worker endpoints.
+"""Internal endpoints: signed dispatch to the durable scheduler/worker.
 
-Authenticated by a shared worker secret (never a user JWT) and separated from
-the public API. M4C invokes this from the scheduler.
+All internal calls use the HMAC-SHA256 protocol (timestamp, nonce, body digest,
+signature and durable replay protection) - never user JWTs or static tokens.
 """
 
 import uuid
@@ -9,16 +9,26 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
 
-from app.contracts import WorkerTickResponse
-from app.deps import WorkflowWorkerDep, require_internal_worker
+from app.contracts import DispatchResponse, OpsMetricsResponse, WorkerTickResponse
+from app.deps import (
+    OpsDep,
+    RetentionDep,
+    SchedulerDep,
+    WorkflowWorkerDep,
+    enforce_internal_rate_limit,
+    require_dispatched,
+)
 
-router = APIRouter(prefix="/internal", tags=["internal"])
+router = APIRouter(
+    prefix="/internal",
+    tags=["internal"],
+    dependencies=[Depends(require_dispatched), Depends(enforce_internal_rate_limit)],
+)
 
 
 @router.post(
     "/worker/tick",
     response_model=WorkerTickResponse,
-    dependencies=[Depends(require_internal_worker)],
 )
 async def worker_tick(
     worker: WorkflowWorkerDep,
@@ -34,3 +44,29 @@ async def worker_tick(
         action=result.action,
         tool_status=result.tool_status,
     )
+
+
+@router.post(
+    "/dispatch/tick",
+    response_model=DispatchResponse,
+)
+async def dispatch_tick(
+    scheduler: SchedulerDep,
+    x_worker_id: Annotated[str | None, Header(max_length=100)] = None,
+) -> DispatchResponse:
+    """Claim due automations and create bounded durable work."""
+    return await scheduler.dispatch(worker_id=x_worker_id or "dispatcher")
+
+
+@router.get(
+    "/ops/metrics",
+    response_model=OpsMetricsResponse,
+)
+async def ops_metrics(ops: OpsDep) -> OpsMetricsResponse:
+    return OpsMetricsResponse(**(await ops.metrics()).__dict__)
+
+
+@router.post("/retention/run")
+async def run_retention(retention: RetentionDep) -> dict:
+    """Conservative retention pass; invoked by the future scheduler."""
+    return (await retention.apply()).__dict__

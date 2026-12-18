@@ -61,6 +61,7 @@ Blitz/
 | AI conversation engine | Chief agent, Gemini/Groq providers, memory retrieval, SSE chat (M3) |
 | Secure tool gateway | Registry, permissions, durable execution records, append-only audit, 3 read-only tools (M4A) |
 | Durable workflow engine | Planner, state machines, fenced worker, recovery, approvals (M4B) |
+| Scheduling and cloud automation | Automations, HMAC dispatch, notifications, device command contract (M4C) |
 | Full multi-agent graph | Not started (later milestone) |
 | Durable execution engine | Not started (M4) |
 | Android app | Not started (M5) |
@@ -86,5 +87,5 @@ Android app or in source control.
 
 ## Next step
 
-M4B is complete. The next milestone (M4C - scheduling, dispatch and
-notifications) awaits review - see `docs/development-roadmap.md`.
+M4C is complete. The next milestone awaits review - see
+`docs/development-roadmap.md`.

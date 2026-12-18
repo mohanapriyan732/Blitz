@@ -80,3 +80,14 @@ async def deactivate(conn: asyncpg.Connection, user_id: UUID, device_id: UUID) -
         user_id,
     )
     return row is not None
+
+
+async def get_by_id(
+    conn: asyncpg.Connection, user_id: UUID, device_id: UUID
+) -> DeviceResponse | None:
+    row = await conn.fetchrow(
+        f"select {_COLUMNS} from public.devices where id = $1 and user_id = $2",
+        device_id,
+        user_id,
+    )
+    return _to_device(row) if row else None

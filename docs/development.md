@@ -168,6 +168,10 @@ Docker.
 
 ## 7. Deployment outline
 
+For M4C, set `INTERNAL_DISPATCH_SECRET` in both the FastAPI environment and
+the Supabase Edge Function secrets. See `supabase/cron.sql` for the Cron/pg_net
+setup and `docs/execution-engine.md` for the signed dispatch protocol.
+
 ### Supabase
 
 1. Create a project (free tier); note URL, anon key, service-role key and the

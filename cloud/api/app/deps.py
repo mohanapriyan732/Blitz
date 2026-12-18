@@ -1,9 +1,8 @@
 """FastAPI dependencies shared by routers."""
 
-import secrets
 from typing import Annotated, Any
 
-from fastapi import Depends, Header, Query, Request
+from fastapi import Depends, Query, Request
 
 from app.auth import AuthenticatedUser, get_current_user
 from app.config import Settings, get_settings
@@ -98,15 +97,82 @@ ApprovalServiceDep = Annotated[Any, Depends(get_approval_service)]
 WorkflowWorkerDep = Annotated[Any, Depends(get_workflow_worker)]
 
 
-def require_internal_worker(
-    request: Request, x_worker_token: Annotated[str | None, Header()] = None
-) -> None:
-    """Shared-secret auth for the internal worker endpoint."""
+def get_scheduler(request: Request):
+    from app.scheduling.service import SchedulerService
+
+    service = getattr(request.app.state, "scheduler", None)
+    if not isinstance(service, SchedulerService):
+        raise ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "Scheduler is not configured")
+    return service
+
+
+def get_ops(request: Request):
+    from app.scheduling.ops import OpsService
+
+    service = getattr(request.app.state, "ops", None)
+    if not isinstance(service, OpsService):
+        raise ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "Ops service is not configured")
+    return service
+
+
+def get_device_command_service(request: Request):
+    from app.services.device_commands import DeviceCommandService
+
+    service = getattr(request.app.state, "device_command_service", None)
+    if not isinstance(service, DeviceCommandService):
+        raise ApiError(
+            503, ErrorCode.SERVICE_UNAVAILABLE, "Device command service is not configured"
+        )
+    return service
+
+
+SchedulerDep = Annotated[Any, Depends(get_scheduler)]
+OpsDep = Annotated[Any, Depends(get_ops)]
+DeviceCommandServiceDep = Annotated[Any, Depends(get_device_command_service)]
+
+
+def get_notification_service(request: Request):
+    from app.services.notifications import NotificationService
+
+    service = getattr(request.app.state, "notification_service", None)
+    if not isinstance(service, NotificationService):
+        raise ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "Notification service is not configured")
+    return service
+
+
+NotificationServiceDep = Annotated[Any, Depends(get_notification_service)]
+
+
+def get_retention(request: Request):
+    from app.scheduling.retention import RetentionService
+
+    service = getattr(request.app.state, "retention", None)
+    if not isinstance(service, RetentionService):
+        raise ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "Retention is not configured")
+    return service
+
+
+RetentionDep = Annotated[Any, Depends(get_retention)]
+
+
+async def require_dispatched(request: Request) -> None:
+    """HMAC + timestamp + nonce verification for internal dispatch endpoints."""
+    from app.security.hmac import verify_dispatch_request
+
     settings = getattr(request.app.state, "settings", None)
-    expected = settings.internal_worker_secret if settings is not None else ""
-    if (
-        not expected
-        or x_worker_token is None
-        or not secrets.compare_digest(x_worker_token, expected)
-    ):
-        raise ApiError(401, ErrorCode.UNAUTHORIZED, "Invalid worker credentials")
+    if settings is None:
+        raise ApiError(
+            503,
+            ErrorCode.SERVICE_UNAVAILABLE,
+            "Internal dispatch is not configured",
+        )
+    await verify_dispatch_request(request, settings)
+
+
+async def enforce_internal_rate_limit(request: Request) -> None:
+    """Per-caller rate limit for internal endpoints (no user JWT available)."""
+    from app.rate_limit import InMemoryFixedWindowRateLimiter
+
+    limiter: InMemoryFixedWindowRateLimiter = request.app.state.rate_limiter
+    key = f"internal:{request.client.host if request.client else 'unknown'}"
+    await limiter.check(key)

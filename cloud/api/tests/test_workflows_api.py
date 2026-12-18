@@ -6,6 +6,7 @@ from dataclasses import replace
 from app.tools.base import ToolPermissionTier
 from app.tools.registry import ToolRegistry
 from tests.fakes import FakeLLMProvider, echo_definition, echo_executor, make_router
+from tests.signed import signed_headers
 from tests.workflow_helpers import grant
 
 
@@ -31,21 +32,27 @@ async def test_workflow_endpoints_require_auth(client):
 
 
 async def test_internal_worker_requires_secret(api_client_factory, api_settings):
-    settings = replace(api_settings, internal_worker_secret="worker-secret")
+    settings = replace(api_settings, dispatch_hmac_secret="worker-secret")
     async with api_client_factory(settings=settings) as api:
         assert (await api.post("/internal/worker/tick")).status_code == 401
         assert (
-            await api.post("/internal/worker/tick", headers={"X-Worker-Token": "wrong"})
+            await api.post(
+                "/internal/worker/tick",
+                headers=signed_headers("wrong-secret"),
+                json={},
+            )
         ).status_code == 401
         assert (
-            await api.post("/internal/worker/tick", headers={"X-Worker-Token": "worker-secret"})
+            await api.post(
+                "/internal/worker/tick", headers=signed_headers("worker-secret"), json={}
+            )
         ).status_code == 200
 
 
 async def test_end_to_end_plan_start_worker_complete(
     api_client_factory, api_settings, users, auth_headers, fake_jwks
 ):
-    settings = replace(api_settings, internal_worker_secret="worker-secret")
+    settings = replace(api_settings, dispatch_hmac_secret="worker-secret")
     provider = FakeLLMProvider(script=[plan_json([raw_step(1)])])
     async with api_client_factory(settings=settings, llm_router=make_router(provider)) as api:
         headers = auth_headers(users["alice"])
@@ -73,7 +80,9 @@ async def test_end_to_end_plan_start_worker_complete(
 
         started = await api.post(f"/v1/workflows/{workflow_id}/start", headers=headers)
         assert started.status_code == 200
-        tick = await api.post("/internal/worker/tick", headers={"X-Worker-Token": "worker-secret"})
+        tick = await api.post(
+            "/internal/worker/tick", headers=signed_headers("worker-secret"), json={}
+        )
         assert tick.status_code == 200
         assert tick.json()["claimed"] is True
         assert tick.json()["action"] == "workflow_completed"
@@ -154,7 +163,7 @@ async def test_malformed_workflow_id(api_client_factory, users, auth_headers, fa
 async def test_approval_flow_and_cross_user_rejection(
     api_client_factory, api_settings, users, auth_headers, fake_jwks, db
 ):
-    settings = replace(api_settings, internal_worker_secret="worker-secret")
+    settings = replace(api_settings, dispatch_hmac_secret="worker-secret")
     registry = ToolRegistry()
     registry.register(
         echo_definition(tool_id="test.sensitive", permission=ToolPermissionTier.SENSITIVE),
@@ -170,7 +179,7 @@ async def test_approval_flow_and_cross_user_rejection(
         workflow_id = await create_workflow(api, alice, title="Sensitive")
 
         await api.post(f"/v1/workflows/{workflow_id}/start", headers=alice)
-        await api.post("/internal/worker/tick", headers={"X-Worker-Token": "worker-secret"})
+        await api.post("/internal/worker/tick", headers=signed_headers("worker-secret"), json={})
 
         pending = (await api.get("/v1/approvals", headers=alice)).json()["items"]
         assert len(pending) == 1
@@ -186,7 +195,7 @@ async def test_approval_flow_and_cross_user_rejection(
         assert approved.json()["status"] == "approved"
 
         final_tick = await api.post(
-            "/internal/worker/tick", headers={"X-Worker-Token": "worker-secret"}
+            "/internal/worker/tick", headers=signed_headers("worker-secret"), json={}
         )
         assert final_tick.json()["action"] == "workflow_completed"
         workflow = await api.get(f"/v1/workflows/{workflow_id}", headers=alice)

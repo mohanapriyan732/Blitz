@@ -469,6 +469,27 @@ Indexes support claims (`lease_expires_at` partial), retry scans
 lookups. No credentials are stored; arguments are stored only because durable
 re-execution requires them, and they never reach audit logs.
 
+### 3.7b Scheduling, notifications and device commands (M4C)
+
+Implemented by `20261219090001_automations.sql` and
+`20261219090002_notifications_commands_replay.sql`. All tables are user-owned,
+UUID-keyed, UTC-timestamped, RLS-protected (client SELECT where useful) and
+writes are service-role only with explicit ownership in repositories.
+
+| Table | Purpose | Key constraints |
+|---|---|---|
+| `automations` | Schedule bound to a workflow | composite FK to `workflows`, status/misfire CHECK, `next_run_at`/`last_run_at`, IANA `timezone` |
+| `scheduled_occurrences` | One intended run per UTC instant | `UQ (automation_id, occurrence_at)`, `UQ (user_id, idempotency_key)`, partial claim index |
+| `notifications` | Durable in-app events | type CHECK, read_at, partial unread index, RLS select own |
+| `notification_events` | Event de-duplication | `PK (event_key, user_id)`, no client privileges |
+| `device_commands` | Cloud-side device action contract | composite FK to `devices`, status CHECK, idempotency UQ, expiry, ack must include result or error |
+| `dispatch_replays` | Nonce replay protection | nonce PK, expiry index, cleanup function |
+
+`devices` gained `UQ (id, user_id)` to support the composite FK. No audit or
+approval table was weakened. Retention periods: notifications 90 d (read
+only), device commands 30 d (terminal), occurrences 90 d (`skipped` only),
+dispatch nonces per `DISPATCH_REPLAY_TTL_SECONDS`.
+
 ### 3.7 Notifications, integrations, provider usage
 
 #### `notifications`

@@ -72,11 +72,21 @@ class WorkflowWorker:
         gateway: ToolGateway,
         registry: ToolRegistry,
         settings: Settings,
+        notifier=None,
     ) -> None:
         self._db = db
         self._gateway = gateway
         self._registry = registry
         self._settings = settings
+        self._notifier = notifier
+
+    async def _notify(self, *args, **kwargs) -> None:
+        if self._notifier is None:
+            return
+        try:
+            await self._notifier.emit(*args, **kwargs)
+        except Exception:
+            logger.warning("workflow notification failed")
 
     # -- entry point --------------------------------------------------------
 
@@ -162,6 +172,16 @@ class WorkflowWorker:
                         execution.workflow_id,
                         WorkflowStatus.PENDING_APPROVAL.value,
                         expected=(WorkflowStatus.RUNNING.value,),
+                    )
+                    await self._notify(
+                        execution.user_id,
+                        "approval_required",
+                        "Approval required",
+                        f"Workflow step {step.sequence_number} needs your approval.",
+                        event_key=f"approval_required:{latest.id}",
+                        workflow_id=execution.workflow_id,
+                        workflow_execution_id=execution.id,
+                        approval_id=latest.id,
                     )
                     return None
                 if latest.status != "approved":
@@ -269,6 +289,16 @@ class WorkflowWorker:
                 conn, claim.execution.user_id, claim.execution.workflow_id
             )
             action = await self._settle_after_step(conn, claim)
+        if action == "workflow_completed":
+            await self._notify(
+                claim.execution.user_id,
+                "workflow_completed",
+                "Workflow completed",
+                "Your workflow finished successfully.",
+                event_key=f"workflow_completed:{claim.execution.id}",
+                workflow_id=claim.workflow.id,
+                workflow_execution_id=claim.execution.id,
+            )
         return action, "succeeded"
 
     async def _handle_tool_error(self, claim: _Claim, exc: ToolExecutionError) -> tuple[str, str]:
@@ -310,6 +340,15 @@ class WorkflowWorker:
                 return "retry_scheduled", "failed"
             await workflows.fail_step(conn, claim.execution.user_id, claim.step.id, category.value)
             await self._fail_execution(conn, claim.execution, claim.workflow, reason=category.value)
+        await self._notify(
+            claim.execution.user_id,
+            "workflow_failed",
+            "Workflow failed",
+            "A workflow step could not be completed.",
+            event_key=f"workflow_failed:{claim.execution.id}",
+            workflow_id=claim.workflow.id,
+            workflow_execution_id=claim.execution.id,
+        )
         return "workflow_failed", "failed"
 
     async def _finalize_failure(self, claim: _Claim, category: str, *, retry: bool) -> None:

@@ -84,10 +84,15 @@ Threat model (summary):
   stale (>60 s) or replayed requests.
 - FastAPI and Edge Functions use the service-role key only server-side.
 
-M4B adds `POST /internal/worker/tick`, authenticated by a shared worker secret
-(`INTERNAL_WORKER_SECRET`, falling back to `INTERNAL_DISPATCH_SECRET`) compared
-in constant time. It is never reachable with a user JWT. HMAC-signed requests
-with replay protection are the M4C hardening target.
+- Internal calls use the signed dispatch protocol described in
+  `docs/execution-engine.md`. M4C removed the static `X-Worker-Token`
+  authentication. HMAC-SHA256 with timestamp, nonce, body digest and durable
+  replay protection replaces it; secrets stay server-side.
+- Cron/Edge Function secrets are set in Supabase/Vault and the FastAPI
+  environment (`INTERNAL_DISPATCH_SECRET`). They are never given to Android,
+  committed, or logged. `docs/execution-engine.md` documents rotation.
+
+M4C additions:
 
 ### Service-role access (critical)
 

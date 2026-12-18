@@ -17,6 +17,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.db import DatabaseUnavailable
+from app.security.hmac import DispatchAuthError
 from app.tools.errors import ToolExecutionError
 
 logger = logging.getLogger("blitz.api")
@@ -142,6 +143,10 @@ async def tool_execution_error_handler(request: Request, exc: ToolExecutionError
     return error_response(exc.http_status, exc.code.value, exc.message, exc.details)
 
 
+async def dispatch_auth_error_handler(request: Request, exc: DispatchAuthError) -> JSONResponse:
+    return error_response(exc.status, exc.code, exc.message)
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None)
     if isinstance(exc, asyncpg.PostgresError):
@@ -163,4 +168,5 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(DatabaseUnavailable, database_unavailable_handler)
     app.add_exception_handler(asyncpg.UniqueViolationError, unique_violation_handler)
     app.add_exception_handler(ToolExecutionError, tool_execution_error_handler)
+    app.add_exception_handler(DispatchAuthError, dispatch_auth_error_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

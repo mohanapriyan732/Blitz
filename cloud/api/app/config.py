@@ -76,6 +76,17 @@ class Settings:
     approval_ttl_seconds: int = 86_400
     internal_worker_secret: str = ""
 
+    # Internal dispatch signing (M4C). The same server-side secret may be
+    # supplied by INTERNAL_DISPATCH_SECRET or INTERNAL_WORKER_SECRET.
+    dispatch_hmac_secret: str = ""
+    dispatch_timestamp_tolerance_seconds: int = 300
+    dispatch_replay_ttl_seconds: int = 600
+    dispatch_batch_size: int = 10
+    automation_max_catch_up: int = 3
+    notification_retention_days: int = 90
+    device_command_retention_days: int = 30
+    occurrence_retention_days: int = 90
+
 
 def _required(value: str, name: str) -> str:
     if not value:
@@ -137,4 +148,14 @@ def get_settings() -> Settings:
         internal_worker_secret=(
             os.getenv("INTERNAL_WORKER_SECRET", "") or os.getenv("INTERNAL_DISPATCH_SECRET", "")
         ),
+        dispatch_hmac_secret=(
+            os.getenv("INTERNAL_DISPATCH_SECRET", "") or os.getenv("INTERNAL_WORKER_SECRET", "")
+        ),
+        dispatch_timestamp_tolerance_seconds=_int_env("DISPATCH_TIMESTAMP_TOLERANCE_SECONDS", 300),
+        dispatch_replay_ttl_seconds=_int_env("DISPATCH_REPLAY_TTL_SECONDS", 600),
+        dispatch_batch_size=_int_env("DISPATCH_BATCH_SIZE", 10),
+        automation_max_catch_up=_int_env("AUTOMATION_MAX_CATCH_UP", 3),
+        notification_retention_days=_int_env("NOTIFICATION_RETENTION_DAYS", 90),
+        device_command_retention_days=_int_env("DEVICE_COMMAND_RETENTION_DAYS", 30),
+        occurrence_retention_days=_int_env("OCCURRENCE_RETENTION_DAYS", 90),
     )

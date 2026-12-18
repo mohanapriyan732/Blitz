@@ -2,13 +2,16 @@
 
 from app.routers import (
     approvals,
+    automations,
     chat,
     conversations,
+    device_commands,
     devices,
     identity,
     internal,
     memories,
     messages,
+    notifications,
     system,
     tools,
     workflows,
@@ -16,13 +19,16 @@ from app.routers import (
 
 __all__ = [
     "approvals",
+    "automations",
     "chat",
     "conversations",
+    "device_commands",
     "devices",
     "identity",
     "internal",
     "memories",
     "messages",
+    "notifications",
     "system",
     "tools",
     "workflows",

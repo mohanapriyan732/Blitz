@@ -326,12 +326,70 @@ Approval is bound to the exact tool, version and canonical argument hash. The
 LLM cannot approve; the worker cannot approve its own action; a decision is
 single-use and consumed by the gateway.
 
-### Internal worker (not a public API)
+### Internal dispatch (M4C)
 
-`POST /internal/worker/tick` with header `X-Worker-Token: <shared secret>`
-executes at most one bounded workflow step (after recovery) and returns what
-happened. It is protected by a server-side shared secret, never a user JWT,
-and is intended for M4C's scheduler/Edge Function.
+`POST /internal/dispatch/tick` - claim due automations and create bounded work.
+`POST /internal/worker/tick` - execute one workflow step (M4B).
+`GET /internal/ops/metrics` - operational counts.
+`POST /internal/retention/run` - conservative retention pass (mutating, so POST).
+
+All require the HMAC headers documented in `docs/execution-engine.md`:
+
+```text
+X-Dispatch-Timestamp: <unix seconds>
+X-Dispatch-Nonce: <unique request id>
+X-Dispatch-Body-Digest: <sha256 of canonical JSON body>
+X-Dispatch-Signature: <hex HMAC-SHA256>
+```
+
+Invalid/stale/replayed requests return 401/409 with codes
+`INVALID_SIGNATURE`, `BODY_DIGEST_MISMATCH`, `STALE_REQUEST`,
+`SIGNING_SECRET_MISSING`, `REPLAYED_NONCE`.
+
+### Automations (M4C)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/v1/automations` | Create a one-time or recurring schedule for an owned workflow. |
+| GET | `/v1/automations` | List the caller's schedules (paginated). |
+| GET | `/v1/automations/{id}` | Get one schedule. |
+| PUT | `/v1/automations/{id}` | Update schedule, timezone, misfire policy; recomputes `next_run_at`. |
+| POST | `/v1/automations/{id}/pause|resume|cancel` | Lifecycle operations. |
+| GET | `/v1/automations/{id}/occurrences` | Paginated occurrence history. |
+
+`POST` body:
+
+```json
+{
+  "title": "Daily briefing",
+  "workflow_id": "uuid",
+  "schedule": {"freq": "weekly", "byweekday": [0], "hour": 9, "minute": 0},
+  "timezone": "Europe/Berlin",
+  "misfire_policy": "skip",
+  "max_catch_up": 3
+}
+```
+
+### Notifications (M4C)
+
+`GET /v1/notifications` (paginated, `unread_only` filter),
+`GET /v1/notifications/{id}`,
+`POST /v1/notifications/{id}/read`,
+`POST /v1/notifications/read-all`.
+No push delivery is claimed; in-app records are durable.
+
+### Device commands (M4C)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/v1/devices/commands` | Create a command for an owned device (allowlisted `device.*` tool). |
+| GET | `/v1/devices/commands` | List own commands (filter by device/status, paginated). |
+| POST | `/v1/devices/commands/poll?device_id=...` | Authenticated device retrieval; claims pending commands. |
+| GET | `/v1/devices/commands/{id}` | Get one command. |
+| POST | `/v1/devices/commands/{id}/ack?device_id=...` | Acknowledge with `{"result": {...}}` or `{"error_category": "..."}`. |
+
+Creation/delivery never mark a command executed; only the owning device's
+acknowledgement sets `acked`/`failed`.
 
 ## 6. Status codes summary
 

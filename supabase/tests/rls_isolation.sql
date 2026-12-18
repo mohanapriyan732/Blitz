@@ -142,6 +142,35 @@ values
    'system.get_current_time', '1.0.0', repeat('b', 64), 'Run tool',
    now() + interval '1 day');
 
+insert into public.notifications (user_id, type, title) values
+  ('11111111-1111-4111-8111-111111111111', 'workflow_completed', 'Alice notification');
+
+insert into public.device_commands
+  (user_id, device_id, tool_id, idempotency_key, expires_at)
+values
+  ('11111111-1111-4111-8111-111111111111',
+   'aaaaaaaa-0000-4000-8000-000000000004',
+   'device.reminder.create', 'rls-cmd', now() + interval '1 hour');
+
+insert into public.dispatch_replays (nonce, expires_at) values
+  ('rls-nonce', now() + interval '1 hour');
+
+insert into public.automations
+  (id, user_id, workflow_id, title, kind, schedule, timezone, next_run_at)
+values
+  ('dddddddd-0000-4000-8000-000000000001',
+   '11111111-1111-4111-8111-111111111111',
+   'cccccccc-0000-4000-8000-000000000001',
+   'Alice automation', 'recurring', '{"freq":"daily","hour":12,"minute":0}',
+   'UTC', now() + interval '1 hour');
+
+insert into public.scheduled_occurrences
+  (automation_id, user_id, occurrence_at, idempotency_key)
+values
+  ('dddddddd-0000-4000-8000-000000000001',
+   '11111111-1111-4111-8111-111111111111',
+   now() + interval '1 hour', 'rls-occurrence');
+
 -- ---------------------------------------------------------------------------
 -- Alice: sees only her rows.
 -- ---------------------------------------------------------------------------
@@ -175,6 +204,13 @@ select blitz_test.assert((select count(*) from public.workflows) = 1, 'Alice see
 select blitz_test.assert((select count(*) from public.workflow_steps) = 1, 'Alice sees her workflow steps');
 select blitz_test.assert((select count(*) from public.workflow_executions) = 1, 'Alice sees her executions');
 select blitz_test.assert((select count(*) from public.approval_requests) = 1, 'Alice sees her approvals');
+select blitz_test.assert((select count(*) from public.notifications) = 1, 'Alice sees her notifications');
+select blitz_test.assert((select count(*) from public.device_commands) = 1, 'Alice sees her device commands');
+select blitz_test.expect_error(
+  'select * from public.dispatch_replays',
+  '42501', 'clients cannot read replay protection records');
+select blitz_test.assert((select count(*) from public.automations) = 1, 'Alice sees her automation');
+select blitz_test.assert((select count(*) from public.scheduled_occurrences) = 1, 'Alice sees her occurrence');
 select blitz_test.expect_error(
   $q$insert into public.workflows (user_id, title) values ('11111111-1111-4111-8111-111111111111', 'direct')$q$,
   '42501', 'clients cannot create workflows directly');
@@ -231,6 +267,10 @@ select blitz_test.assert((select count(*) from public.workflows) = 0, 'Bob canno
 select blitz_test.assert((select count(*) from public.workflow_steps) = 0, 'Bob cannot read Alice steps');
 select blitz_test.assert((select count(*) from public.workflow_executions) = 0, 'Bob cannot read Alice executions');
 select blitz_test.assert((select count(*) from public.approval_requests) = 0, 'Bob cannot read Alice approvals');
+select blitz_test.assert((select count(*) from public.notifications) = 0, 'Bob cannot read Alice notifications');
+select blitz_test.assert((select count(*) from public.device_commands) = 0, 'Bob cannot read Alice device commands');
+select blitz_test.assert((select count(*) from public.automations) = 0, 'Bob cannot read Alice automations');
+select blitz_test.assert((select count(*) from public.scheduled_occurrences) = 0, 'Bob cannot read Alice occurrences');
 
 reset role;
 
@@ -253,6 +293,12 @@ select blitz_test.expect_error(
   '42501', 'anon cannot read audit logs');
 select blitz_test.assert((select count(*) from public.workflows) = 0, 'anon sees no workflows');
 select blitz_test.assert((select count(*) from public.approval_requests) = 0, 'anon sees no approvals');
+select blitz_test.assert((select count(*) from public.notifications) = 0, 'anon sees no notifications');
+select blitz_test.assert((select count(*) from public.device_commands) = 0, 'anon sees no device commands');
+select blitz_test.assert((select count(*) from public.automations) = 0, 'anon sees no automations');
+select blitz_test.expect_error(
+  'select * from public.dispatch_replays',
+  '42501', 'anon cannot read replay protection records');
 
 reset role;
 
@@ -269,6 +315,9 @@ select blitz_test.assert((select count(*) from public.tool_execution_records) = 
 select blitz_test.assert((select count(*) from public.tool_audit_logs) = 1, 'service_role sees audit logs');
 select blitz_test.assert((select count(*) from public.workflows) = 1, 'service_role sees workflows');
 select blitz_test.assert((select count(*) from public.approval_requests) = 1, 'service_role sees approvals');
+select blitz_test.assert((select count(*) from public.notifications) = 1, 'service_role sees notifications');
+select blitz_test.assert((select count(*) from public.device_commands) = 1, 'service_role sees device commands');
+select blitz_test.assert((select count(*) from public.dispatch_replays) = 1, 'service_role sees replay records');
 select blitz_test.expect_error(
   $q$update public.tool_audit_logs set status = 'failed'$q$,
   '42501', 'service_role cannot update audit logs');
