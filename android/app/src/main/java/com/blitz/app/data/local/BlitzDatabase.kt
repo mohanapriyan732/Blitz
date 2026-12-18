@@ -48,6 +48,9 @@ interface BlitzDao {
     @Query("select * from conversations order by coalesce(lastMessageAt, '') desc")
     suspend fun conversations(): List<ConversationEntity>
 
+    @Query("select * from conversations where id = :id limit 1")
+    suspend fun conversation(id: String): ConversationEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertConversations(items: List<ConversationEntity>)
 
@@ -62,11 +65,50 @@ interface BlitzDao {
 
     @Query("delete from handled_commands where commandId = :id")
     suspend fun unmarkHandled(id: String)
+
+    /** All active schedules regardless of owner: alarms are device-level timers. */
+    @Query("select * from local_schedules where status = 'scheduled' order by targetEpochMillis asc")
+    suspend fun activeLocalSchedules(): List<LocalScheduleEntity>
+
+    @Query(
+        "select * from local_schedules where ownerId = :ownerId and status = 'scheduled' " +
+            "order by targetEpochMillis asc"
+    )
+    suspend fun activeLocalSchedulesForOwner(ownerId: String): List<LocalScheduleEntity>
+
+    @Query("select * from local_schedules where id = :id")
+    suspend fun localSchedule(id: String): LocalScheduleEntity?
+
+    @Query("select * from local_schedules where id = :id and ownerId = :ownerId")
+    suspend fun ownedLocalSchedule(id: String, ownerId: String): LocalScheduleEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLocalSchedule(schedule: LocalScheduleEntity)
+
+    @Query("update local_schedules set status = :status, updatedAtMillis = :now where id = :id")
+    suspend fun setLocalScheduleStatus(id: String, status: String, now: Long)
+
+    @Query(
+        "update local_schedules set status = :status, updatedAtMillis = :now " +
+            "where id = :id and ownerId = :ownerId"
+    )
+    suspend fun setOwnedLocalScheduleStatus(id: String, status: String, now: Long, ownerId: String)
+
+    @Query(
+        "select * from local_schedules where ownerId = :ownerId and type = :type " +
+            "and status = 'scheduled' order by targetEpochMillis asc"
+    )
+    suspend fun activeByType(type: String, ownerId: String): List<LocalScheduleEntity>
 }
 
 @Database(
-    entities = [MessageEntity::class, ConversationEntity::class, HandledCommandEntity::class],
-    version = 1,
+    entities = [
+        MessageEntity::class,
+        ConversationEntity::class,
+        HandledCommandEntity::class,
+        LocalScheduleEntity::class,
+    ],
+    version = 3,
     exportSchema = false,
 )
 abstract class BlitzDatabase : RoomDatabase() {

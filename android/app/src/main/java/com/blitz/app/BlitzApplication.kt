@@ -9,10 +9,21 @@ import com.blitz.app.auth.SessionManager
 import com.blitz.app.conversation.ConversationRepository
 import com.blitz.app.core.network.BlitzApi
 import com.blitz.app.core.network.NetworkModule
+import com.blitz.app.data.local.MIGRATION_1_2
+import com.blitz.app.data.local.MIGRATION_2_3
 import com.blitz.app.data.local.BlitzDatabase
 import com.blitz.app.devicecommands.DeviceCommandRepository
 import com.blitz.app.notifications.NotificationRepository
 import com.blitz.app.workflow.WorkflowRepository
+
+import com.blitz.app.local.AndroidPermissionChecker
+import com.blitz.app.local.AndroidScheduleDriver
+import com.blitz.app.local.LocalActionExecutor
+import com.blitz.app.local.LocalActionParser
+import com.blitz.app.local.LocalNotifier
+import com.blitz.app.local.LocalPermissionChecker
+import com.blitz.app.local.LocalScheduleRepository
+import com.blitz.app.local.SystemLocalClock
 
 class AppContainer(context: Context) {
     val session = SessionManager(context)
@@ -23,7 +34,21 @@ class AppContainer(context: Context) {
         context.applicationContext,
         BlitzDatabase::class.java,
         "blitz.db",
-    ).build()
+    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+
+    val localNotifier = LocalNotifier(context)
+    val localPermissions: LocalPermissionChecker = AndroidPermissionChecker(context)
+    private val localDriver = AndroidScheduleDriver(context, localPermissions)
+    private val localClock = SystemLocalClock()
+    private val localParser = LocalActionParser(localClock)
+    val localSchedules = LocalScheduleRepository(
+        dao = database.dao(),
+        driver = localDriver,
+        permissions = localPermissions,
+        clock = localClock,
+        ownerId = { session.currentUserId() ?: "local" },
+    )
+    val localActions = LocalActionExecutor(localParser, localSchedules, localPermissions)
 
     val conversations = ConversationRepository(api, database.dao())
     val workflows = WorkflowRepository(api)
@@ -55,5 +80,15 @@ class BlitzApplication : Application() {
         super.onCreate()
         BlitzAppContextHolder.attach(this)
         container = AppContainer(this)
+        // Re-arm persisted schedules after process/app restart and after exact-alarm
+        // permission revocation (the OS cancels exact alarms when permission is lost).
+        runCatching {
+            androidx.work.WorkManager.getInstance(this).enqueueUniqueWork(
+                com.blitz.app.local.LocalScheduleResyncWorker.NAME,
+                androidx.work.ExistingWorkPolicy.KEEP,
+                androidx.work.OneTimeWorkRequestBuilder<com.blitz.app.local.LocalScheduleResyncWorker>()
+                    .build(),
+            )
+        }
     }
 }

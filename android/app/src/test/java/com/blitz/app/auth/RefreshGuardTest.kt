@@ -17,11 +17,13 @@ class RefreshGuardTest {
         val done = CountDownLatch(8)
         val outcomes = synchronizedList(mutableListOf<String>())
 
+        val captureLock = Any()
         val threads = (1..8).map {
             Thread {
                 start.await()
-                val captured = current.get()
-                val generation = guard.generation()
+                val (captured, generation) = synchronized(captureLock) {
+                    current.get() to guard.generation()
+                }
                 guard.refreshOnce(
                     capturedToken = captured,
                     capturedGeneration = generation,
@@ -33,7 +35,7 @@ class RefreshGuardTest {
                     },
                     reuse = { "reused" },
                 )
-                synchronized(outcomes) { outcomes.add(if (refreshes.get() == 1) "done" else "done") }
+                synchronized(outcomes) { outcomes.add("done") }
                 done.countDown()
             }
         }

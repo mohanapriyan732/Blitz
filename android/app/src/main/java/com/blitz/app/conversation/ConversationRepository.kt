@@ -85,6 +85,22 @@ class ConversationRepository(
             }
         }
 
+    suspend fun saveLocalExchange(conversationId: String, user: Message, assistant: Message) =
+        withContext(Dispatchers.IO) {
+            val existing = dao.conversation(conversationId)
+            dao.upsertConversations(
+                listOf(
+                    existing?.copy(lastMessageAt = assistant.createdAt)
+                        ?: ConversationEntity(
+                            conversationId,
+                            "Local actions",
+                            assistant.createdAt,
+                        )
+                )
+            )
+            dao.upsertMessages(listOf(toEntity(user), toEntity(assistant)))
+        }
+
     suspend fun acknowledgeUserMessage(conversationId: String, message: Message) =
         withContext(Dispatchers.IO) {
             dao.upsertMessages(listOf(toEntity(message)))

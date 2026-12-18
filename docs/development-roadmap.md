@@ -1,6 +1,6 @@
 # BLITZ Development Roadmap
 
-Status: M5 complete (Android application foundation). Awaiting review before M6.
+Status: M6 complete (local intelligence and Android actions). Awaiting review before M7.
 Related: [Architecture](./architecture.md) · [Execution engine](./execution-engine.md)
 
 ---
@@ -310,8 +310,17 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M6** (pending review) - push notifications/FCM, richer device actions
-and memory/integrations surfaces.
+Next: **M7** (pending review) - FCM delivery, cloud/device action parity,
+memory centre and integration surfaces.
+
+M6 outcome: deterministic local action parsing, Room-authoritative alarms,
+timers and reminders (schema v3 with account ownership), AlarmManager driver
+with exact-alarm fallback/permission recovery, boot/time-change/startup
+reconciliation, local schedules UI and 60 passing JVM tests including a
+Robolectric v1-to-v3 migration test.
+
+Deferred: emulator/physical-device verification, FCM, recurrence for local
+alarms, cloud action routing and rebuild of the approval notifications UI.
 
 M5 outcome: first functional Compose client with Supabase authentication,
 Keystore-backed sessions, device registration, text + SSE chat, push-to-talk,

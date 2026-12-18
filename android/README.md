@@ -118,9 +118,48 @@ removed (for example, to direct Android Keystore `Cipher`-backed file storage
 or Credential Manager). The app uses only these stable-but-deprecated APIs and
 no alpha dependencies.
 
+## Local actions (M6)
+
+Local scheduling is Room-authoritative (schema v3): `local_schedules` stores a
+stable id, owner account (or `local` when signed out), type, absolute UTC
+target, IANA timezone, label, status, requested and actual exactness, and
+timestamps. `MIGRATION_1_2` creates the table and `MIGRATION_2_3` adds ownership
+and actual exactness without touching existing messages, conversations or
+handled commands; a Robolectric v1-to-v3 migration test verifies preservation.
+AlarmManager is a projection of Room state: app start, boot, timezone,
+manual-clock events and returning from exact-alarm settings enqueue or run a
+resync that re-arms active rows, updates actual exactness, reports rejected
+re-arms, and marks expired rows fired.
+
+Local queries and mutations are scoped to the signed-in account; another
+account cannot list, postpone or cancel those schedules. Active alarms remain
+device-level for boot/resync delivery. The room migration assigns legacy rows
+to `local` (signed-out bucket) so they are never exposed to a signed-in account.
+
+PendingIntents use a stable per-schedule request code, unique data URI and
+`FLAG_IMMUTABLE`; cancellation uses `FLAG_NO_CREATE`. Notification ids derive
+from the schedule id, so two schedules with the same label do not overwrite each
+other. Exact alarms require `SCHEDULE_EXACT_ALARM` on Android 12+; if permission
+is denied or revoked, the driver falls back to inexact
+`setAndAllowWhileIdle`, records actual exactness (`exactScheduled=false`) and
+tells the user timing is approximate. A `SecurityException` on the exact path
+falls back to inexact rather than discarding the schedule. Notification
+permission/enablement is checked at report and delivery time. No action is
+reported successful before AlarmManager accepts it; rejection marks the row
+`failed` rather than `cancelled`.
+
+Permissions: `SCHEDULE_EXACT_ALARM` (Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM
+with package URI), `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`. No foreground
+service is used for countdowns; timers are absolute timestamps rendered from the
+clock and survive process death. Timer status does not mark a timer fired, so
+the receiver still delivers the notification.
+
 ## Limitations
 
-No FCM push, no alarms/timers/reminders, no automation creation UI, no memory
-centre, no OAuth providers. No emulator test run occurred in the build
-environment; Compose tests were compiled into `app-debug-androidTest.apk` but
-not executed.
+No FCM push, no recurrence for local alarms/reminders, no automation creation UI,
+no memory centre, no OAuth providers. Local action chat still requires an active
+conversation, and local exchanges are stored only in Room. Device-level alarms
+set by one account remain armed after an account switch. No emulator or physical
+device test run occurred in the build environment; Compose tests were compiled
+into `app-debug-androidTest.apk` but not executed, so notification delivery,
+AlarmManager wiring and settings return flows were not device-verified.

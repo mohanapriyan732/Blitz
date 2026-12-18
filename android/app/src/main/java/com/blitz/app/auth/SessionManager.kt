@@ -63,6 +63,7 @@ class SessionManager(context: Context) {
     }
 
     fun accessToken(): String? = prefs.getString(KEY_ACCESS, null)?.takeIf { it.isNotBlank() }
+    fun currentUserId(): String? = accessToken()?.let { parseClaims(it).first }
 
     fun refreshToken(): String? = prefs.getString(KEY_REFRESH, null)?.takeIf { it.isNotBlank() }
 

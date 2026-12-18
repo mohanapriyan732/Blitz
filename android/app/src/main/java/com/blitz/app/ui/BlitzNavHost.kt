@@ -2,6 +2,7 @@ package com.blitz.app.ui
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Chat
@@ -27,6 +28,7 @@ import com.blitz.app.auth.SessionState
 import com.blitz.app.ui.screens.ActivityScreen
 import com.blitz.app.ui.screens.ApprovalsScreen
 import com.blitz.app.ui.screens.AssistantScreen
+import com.blitz.app.ui.screens.LocalSchedulesScreen
 import com.blitz.app.ui.screens.NotificationsScreen
 import com.blitz.app.ui.screens.SettingsScreen
 
@@ -34,6 +36,7 @@ private data class Destination(val route: String, val label: String, val icon: I
 
 private val destinations = listOf(
     Destination("assistant", "Assistant", Icons.Default.Chat),
+    Destination("schedule", "Schedule", Icons.Default.Alarm),
     Destination("activity", "Activity", Icons.Default.Checklist),
     Destination("approvals", "Approvals", Icons.Default.Checklist),
     Destination("settings", "Settings", Icons.Default.AccountCircle),
@@ -80,6 +83,7 @@ fun BlitzNavHost(
             modifier = Modifier.padding(padding),
         ) {
             composable("assistant") { AssistantScreen(container) }
+            composable("schedule") { LocalSchedulesScreen(container) }
             composable("activity") { ActivityScreen(container) }
             composable("approvals") { ApprovalsScreen(container) }
             composable("notifications") { NotificationsScreen(container) }

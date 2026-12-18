@@ -17,6 +17,7 @@ data class AssistantUiState(
     val messages: List<Message> = emptyList(),
     val streamingText: String = "",
     val isStreaming: Boolean = false,
+    val isResolvingLocal: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
     val retry: RetryContext? = null,
@@ -82,13 +83,53 @@ class AssistantViewModel(
     }
 
     fun send(text: String) {
-        if (_state.value.isStreaming) return
+        if (_state.value.isStreaming || _state.value.isResolvingLocal) return
         val conversationId = _state.value.activeConversationId ?: run {
             _state.value = _state.value.copy(error = "Create a conversation first")
             return
         }
         val clientId = java.util.UUID.randomUUID().toString()
-        startStream(conversationId, text, clientId)
+        viewModelScope.launch {
+            _state.value = _state.value.copy(isResolvingLocal = true)
+            val result = container.localActions.execute(text)
+            if (result is com.blitz.app.local.LocalActionResult.Failed &&
+                result.reason == "Not a local action"
+            ) {
+                _state.value = _state.value.copy(isResolvingLocal = false)
+                startStream(conversationId, text, clientId)
+            } else {
+                appendLocalExchange(conversationId, text, describe(result), clientId)
+            }
+        }
+    }
+
+    private fun describe(result: com.blitz.app.local.LocalActionResult): String =
+        when (result) {
+            is com.blitz.app.local.LocalActionResult.Scheduled -> result.description
+            is com.blitz.app.local.LocalActionResult.Cancelled -> result.description
+            is com.blitz.app.local.LocalActionResult.Listed -> result.description
+            is com.blitz.app.local.LocalActionResult.Status -> result.description
+            is com.blitz.app.local.LocalActionResult.NeedsClarification -> result.question
+            is com.blitz.app.local.LocalActionResult.Failed -> result.reason
+        }
+
+    private fun appendLocalExchange(
+        conversationId: String,
+        text: String,
+        response: String,
+        clientId: String,
+    ) {
+        val now = java.time.Instant.now().toString()
+        val user = Message("local-user-$clientId", conversationId, "user", text, clientMessageId = clientId, createdAt = now)
+        val assistant = Message("local-reply-$clientId", conversationId, "assistant", response, createdAt = now)
+        _state.value = _state.value.copy(
+            messages = _state.value.messages + user + assistant,
+            isResolvingLocal = false,
+            error = null,
+        )
+        viewModelScope.launch {
+            container.conversations.saveLocalExchange(conversationId, user, assistant)
+        }
     }
 
     fun retry() {
