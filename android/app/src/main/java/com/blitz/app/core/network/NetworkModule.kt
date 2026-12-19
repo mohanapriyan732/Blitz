@@ -17,7 +17,10 @@ import com.blitz.app.data.model.MemoryPreferences
 import com.blitz.app.data.model.MemoryPreferencesUpdate
 import com.blitz.app.data.model.MemoryUpdate
 import com.blitz.app.data.model.Message
+import com.blitz.app.data.model.NotificationPreferences
+import com.blitz.app.data.model.NotificationPreferencesUpdate
 import com.blitz.app.data.model.Page
+import com.blitz.app.data.model.PushTokenUpdate
 import com.blitz.app.data.model.StreamError
 import com.blitz.app.data.model.Workflow
 import com.blitz.app.data.model.WorkflowExecution
@@ -33,6 +36,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Streaming
@@ -47,6 +51,15 @@ interface BlitzApi {
 
     @retrofit2.http.DELETE("v1/devices/{deviceId}")
     suspend fun deactivateDevice(@Path("deviceId") deviceId: String): Response<Void>
+
+    @PUT("v1/devices/{deviceId}/push-token")
+    suspend fun registerPushToken(
+        @Path("deviceId") deviceId: String,
+        @Body body: PushTokenUpdate,
+    ): Response<Void>
+
+    @DELETE("v1/devices/{deviceId}/push-token")
+    suspend fun unregisterPushToken(@Path("deviceId") deviceId: String): Response<Void>
 
     @POST("v1/conversations")
     suspend fun createConversation(@Body body: Map<String, String>): Response<Conversation>
@@ -108,6 +121,17 @@ interface BlitzApi {
 
     @GET("v1/notifications")
     suspend fun notifications(@Query("limit") limit: Int = 50): Response<Page<AppNotification>>
+
+    @GET("v1/notifications/{id}")
+    suspend fun notification(@Path("id") id: String): Response<AppNotification>
+
+    @GET("v1/notifications/preferences")
+    suspend fun notificationPreferences(): Response<NotificationPreferences>
+
+    @PATCH("v1/notifications/preferences")
+    suspend fun updateNotificationPreferences(
+        @Body body: NotificationPreferencesUpdate,
+    ): Response<NotificationPreferences>
 
     @POST("v1/notifications/{id}/read")
     suspend fun markRead(@Path("id") id: String): Response<AppNotification>

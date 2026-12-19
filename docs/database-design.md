@@ -498,15 +498,24 @@ writes are service-role only with explicit ownership in repositories.
 |---|---|---|
 | `automations` | Schedule bound to a workflow | composite FK to `workflows`, status/misfire CHECK, `next_run_at`/`last_run_at`, IANA `timezone` |
 | `scheduled_occurrences` | One intended run per UTC instant | `UQ (automation_id, occurrence_at)`, `UQ (user_id, idempotency_key)`, partial claim index |
-| `notifications` | Durable in-app events | type CHECK, read_at, partial unread index, RLS select own |
+| `notifications` | Durable in-app events | type CHECK (incl. `system_alert`), read_at, partial unread index, RLS select own |
 | `notification_events` | Event de-duplication | `PK (event_key, user_id)`, no client privileges |
+| `notification_deliveries` | Per-device FCM outbox (M9) | `UQ (notification_id, device_id)`, composite FK to `devices`, status CHECK, attempts/backoff/lease, service-only |
+| `notification_preferences` | Per-user push categories (M9) | `user_id` PK, category booleans, owner-only RLS select, service-only writes |
 | `device_commands` | Cloud-side device action contract | composite FK to `devices`, status CHECK, idempotency UQ, expiry, ack must include result or error |
 | `dispatch_replays` | Nonce replay protection | nonce PK, expiry index, cleanup function |
 
 `devices` gained `UQ (id, user_id)` to support the composite FK. No audit or
 approval table was weakened. Retention periods: notifications 90 d (read
 only), device commands 30 d (terminal), occurrences 90 d (`skipped` only),
-dispatch nonces per `DISPATCH_REPLAY_TTL_SECONDS`.
+dispatch nonces per `DISPATCH_REPLAY_TTL_SECONDS`. Delivery rows cascade with
+their notification and device.
+
+M9 push semantics: a `sent` delivery only means FCM accepted the message; it
+never sets `notifications.read_at`. `failed` is the dead-letter state;
+`skipped` means the user disabled that category after the row was queued. FCM
+registration tokens live only in `devices.fcm_token` (unique partial index),
+never in delivery rows or API responses.
 
 ### 3.7 Notifications, integrations, provider usage
 

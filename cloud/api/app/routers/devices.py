@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
 
-from app.contracts import DeviceCreate, DeviceResponse, Page
+from app.contracts import DeviceCreate, DeviceResponse, Page, PushTokenUpdate
 from app.deps import CurrentUser, DatabaseDep, PaginationDep
 from app.errors import not_found
 from app.rate_limit import enforce_rate_limit
@@ -33,6 +33,31 @@ async def register_device(
     """Register a device. A duplicate FCM token is a 409."""
     async with db.connection() as conn:
         return await devices.create(conn, user.id, payload)
+
+
+@router.put("/{device_id}/push-token", status_code=204, response_class=Response)
+async def register_push_token(
+    device_id: UUID,
+    payload: PushTokenUpdate,
+    user: CurrentUser,
+    db: DatabaseDep,
+) -> Response:
+    """Register or rotate the FCM token of one owned device."""
+    async with db.transaction() as conn:
+        updated = await devices.set_push_token(conn, user.id, device_id, payload.fcm_token)
+    if not updated:
+        raise not_found("Device")
+    return Response(status_code=204)
+
+
+@router.delete("/{device_id}/push-token", status_code=204, response_class=Response)
+async def unregister_push_token(device_id: UUID, user: CurrentUser, db: DatabaseDep) -> Response:
+    """Remove the push token (sign-out, account change or token invalidation)."""
+    async with db.connection() as conn:
+        updated = await devices.clear_push_token(conn, user.id, device_id)
+    if not updated:
+        raise not_found("Device")
+    return Response(status_code=204)
 
 
 @router.delete("/{device_id}", status_code=204, response_class=Response)

@@ -71,6 +71,15 @@ class Settings:
     memory_auto_max_chars: int = 500
     memory_min_confidence: float = 0.5
 
+    # Push delivery (M9). Without FCM credentials, notifications stay in-app.
+    fcm_project_id: str = ""
+    fcm_service_account_json: str = ""
+    push_batch_size: int = 20
+    push_max_attempts: int = 5
+    push_backoff_seconds: int = 30
+    push_max_backoff_seconds: int = 3_600
+    push_lease_seconds: int = 120
+
     # Workflow execution (M4B).
     workflow_lease_seconds: int = 900
     workflow_recovery_limit: int = 5
@@ -145,6 +154,13 @@ def get_settings() -> Settings:
         memory_context_max_chars=_int_env("MEMORY_CONTEXT_MAX_CHARS", 2_000),
         memory_auto_max_chars=_int_env("MEMORY_AUTO_MAX_CHARS", 500),
         memory_min_confidence=_float_env("MEMORY_MIN_CONFIDENCE", 0.5),
+        fcm_project_id=os.getenv("FCM_PROJECT_ID", ""),
+        fcm_service_account_json=os.getenv("FCM_SERVICE_ACCOUNT_JSON", ""),
+        push_batch_size=_int_env("PUSH_BATCH_SIZE", 20),
+        push_max_attempts=_int_env("PUSH_MAX_ATTEMPTS", 5),
+        push_backoff_seconds=_int_env("PUSH_BACKOFF_SECONDS", 30),
+        push_max_backoff_seconds=_int_env("PUSH_MAX_BACKOFF_SECONDS", 3_600),
+        push_lease_seconds=_int_env("PUSH_LEASE_SECONDS", 120),
         workflow_lease_seconds=_int_env("WORKFLOW_LEASE_SECONDS", 900),
         workflow_recovery_limit=_int_env("WORKFLOW_RECOVERY_LIMIT", 5),
         workflow_max_attempts=_int_env("WORKFLOW_MAX_ATTEMPTS", 3),

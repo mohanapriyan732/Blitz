@@ -245,6 +245,31 @@ cleanly if the device is unreachable.
 Local scheduling itself (recurrence, account isolation, missed handling) is
 documented in `docs/local-scheduling.md`.
 
+### 5.5 Push notification delivery (M9)
+
+```
+Cloud event -> NotificationService -> notifications row (source of truth)
+            -> notification_deliveries outbox (one row per active device)
+            -> signed /internal/push/tick (invoked by the scheduler Edge Function)
+            -> FCM HTTP v1 (data-only: notification id, type, version)
+            -> Android FirebaseMessagingService
+            -> WorkManager fetch of the authoritative notification
+            -> NotificationManager -> tap -> validated deep link
+```
+
+The outbox is the only delivery state; there is no in-memory worker. Claims use
+`FOR UPDATE SKIP LOCKED` with a lease, retries use exponential backoff and
+bounded attempts, and permanent provider errors clear the device token.
+Preferences are checked when enqueueing and again before sending. A push
+failure can never fail a workflow: notification creation commits first and the
+push enqueue/attempt is best-effort.
+
+Deep links (`blitz://notification/{id}`, `blitz://approval/{id}`,
+`blitz://workflow/{id}`, `blitz://notifications`) carry no authority. The app
+validates the shape, preserves the destination while signed out, fetches the
+resource through the JWT-scoped API after sign-in, and falls back to the
+notification centre for missing/unauthorized resources.
+
 ### 5.4 Conversation engine (M3)
 
 The implemented path is a typed service pipeline, not yet a multi-agent graph:

@@ -20,6 +20,28 @@ blitz.supabaseAnonKey=<public anon key>
 
 Never put a service-role key, LLM provider key or internal worker secret here.
 
+### Firebase / FCM configuration (optional)
+
+Without Firebase the app builds and runs; push registration is simply inert.
+
+1. Create a Firebase project (free Spark plan is enough) and add an Android app
+   with package name `com.blitz.app`.
+2. Download `google-services.json` and place it at
+   `android/app/google-services.json`. It is gitignored and must never be
+   committed. When present, the Google Services Gradle plugin is applied
+   automatically; when absent, it is skipped.
+3. Server side: Firebase Console → Project settings → Service accounts →
+   Generate new private key. Put the JSON (or its path) in the server-only
+   `FCM_SERVICE_ACCOUNT_JSON` and set `FCM_PROJECT_ID`.
+4. The Android app only ever holds the public Firebase project config. The
+   service-account credential stays on the server.
+
+Token lifecycle: the app registers the FCM token against its current device
+after sign-in and whenever Firebase rotates it (`onNewToken` → durable
+WorkManager sync). Signing out deactivates the device and revokes the token;
+registering the same token on another account detaches it from the old row, so
+the previous account cannot receive pushes for that installation.
+
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest
 .\gradlew.bat :app:assembleDebug

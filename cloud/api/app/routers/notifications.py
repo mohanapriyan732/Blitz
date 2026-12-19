@@ -4,7 +4,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from app.contracts import NotificationResponse, Page
+from app.contracts import (
+    NotificationPreferencesResponse,
+    NotificationPreferencesUpdate,
+    NotificationResponse,
+    Page,
+)
 from app.deps import CurrentUser, NotificationServiceDep, PaginationDep
 from app.rate_limit import enforce_rate_limit
 
@@ -46,6 +51,23 @@ async def list_notifications(
         offset=page.offset,
         has_more=has_more,
     )
+
+
+@router.get("/preferences", response_model=NotificationPreferencesResponse)
+async def get_preferences(
+    user: CurrentUser, service: NotificationServiceDep
+) -> NotificationPreferencesResponse:
+    """Server-side preferences, consistent across devices."""
+    return await service.preferences(user.id)
+
+
+@router.patch("/preferences", response_model=NotificationPreferencesResponse)
+async def update_preferences(
+    payload: NotificationPreferencesUpdate,
+    user: CurrentUser,
+    service: NotificationServiceDep,
+) -> NotificationPreferencesResponse:
+    return await service.update_preferences(user.id, payload)
 
 
 @router.get("/{notification_id}", response_model=NotificationResponse)

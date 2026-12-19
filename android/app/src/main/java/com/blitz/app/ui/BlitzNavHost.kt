@@ -13,8 +13,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -25,6 +27,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.blitz.app.AppContainer
 import com.blitz.app.auth.SessionState
+import com.blitz.app.push.DeepLinkRouter
+import com.blitz.app.push.DeepLinks
 import com.blitz.app.ui.screens.ActivityScreen
 import com.blitz.app.ui.screens.ApprovalsScreen
 import com.blitz.app.ui.screens.AssistantScreen
@@ -47,9 +51,26 @@ private val destinations = listOf(
 fun BlitzNavHost(
     container: AppContainer,
     onRequestNotificationPermission: () -> Unit,
+    pendingDeepLink: String? = null,
+    onDeepLinkConsumed: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val session by container.session.state.collectAsState()
+    val deepLinkRouter = remember(container) { DeepLinkRouter(container.notifications) }
+
+    // A deep link is preserved while signed out and routed after sign-in.
+    LaunchedEffect(pendingDeepLink, session) {
+        val raw = pendingDeepLink ?: return@LaunchedEffect
+        if (session !is SessionState.SignedIn) return@LaunchedEffect
+        val target = DeepLinks.parse(raw)
+        onDeepLinkConsumed()
+        if (target == null) return@LaunchedEffect
+        val route = deepLinkRouter.route(target)
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+        }
+    }
 
     if (session is SessionState.SignedOut) {
         SignInScreen(container)

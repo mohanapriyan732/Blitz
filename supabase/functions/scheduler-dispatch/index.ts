@@ -27,6 +27,8 @@ interface DispatchSummary {
   dispatched: number;
   failed: number;
   worker_ticks: number;
+  push_sent: number;
+  push_retrying: number;
 }
 
 Deno.serve(async (_request: Request): Promise<Response> => {
@@ -42,6 +44,8 @@ Deno.serve(async (_request: Request): Promise<Response> => {
     dispatched: 0,
     failed: 0,
     worker_ticks: 0,
+    push_sent: 0,
+    push_retrying: 0,
   };
 
   const deadline = Date.now() + MAX_TOTAL_SECONDS * 1000;
@@ -85,6 +89,27 @@ Deno.serve(async (_request: Request): Promise<Response> => {
       }
       const result = await workerResponse.json();
       if (!result.claimed) break;
+    }
+
+    // Push delivery is a bounded durable outbox pass, never an always-running
+    // worker. It runs only while the Edge Function has budget left.
+    if (remainingMs() > 0) {
+      const pushPath = "/internal/push/tick";
+      const pushHeaders = await signDispatch(SECRET, pushPath, {}, newNonce());
+      const pushResponse = await fetch(`${API_URL}${pushPath}`, {
+        method: "POST",
+        headers: pushHeaders,
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(Math.min(30_000, remainingMs())),
+      });
+      if (pushResponse.ok) {
+        const push = await pushResponse.json();
+        summary.push_sent = push.sent ?? 0;
+        summary.push_retrying = push.retrying ?? 0;
+        summary.failed += push.failed ?? 0;
+      } else {
+        summary.failed += 1;
+      }
     }
 
     return new Response(JSON.stringify(summary), {

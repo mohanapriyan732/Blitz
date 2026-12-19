@@ -310,8 +310,18 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M9** (pending review) - FCM delivery, cloud/device action parity and
-integration surfaces.
+Next: **M10** (pending review) - cloud/device action parity and integration
+surfaces.
+
+M9 outcome: durable FCM push delivery on the M4C notification foundation -
+per-device outbox, signed push tick, retry/backoff/dead-letter, invalid-token
+cleanup, server-side notification preferences, device token rotation with
+cross-account detachment, Android Firebase messaging with authoritative fetch,
+validated deep links with signed-out preservation, and 384 backend tests
+(2 provider smoke tests skipped) plus 164 Android JVM tests. Real FCM delivery
+and device behavior were not tested (no Firebase credentials, emulator or
+device); the fake FCM transport and mocked HTTP layer cover the logic
+deterministically.
 
 M8 outcome: intelligent memory management on the M3 foundation - categories
 (goal/project), origin (explicit/inferred/user_corrected), archive and lifecycle

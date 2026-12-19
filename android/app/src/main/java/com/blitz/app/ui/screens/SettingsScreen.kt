@@ -17,11 +17,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.blitz.app.BuildConfig
 import com.blitz.app.AppContainer
 import com.blitz.app.auth.AuthViewModel
 import com.blitz.app.devicecommands.CommandPollWorker
+import com.blitz.app.push.NotificationPreferencesViewModel
 import com.blitz.app.settings.SettingsStore
 import com.blitz.app.settings.SettingsViewModel
 import kotlinx.coroutines.launch
@@ -36,13 +38,20 @@ fun SettingsScreen(
     val context = LocalContext.current
     val vm: SettingsViewModel = viewModel { SettingsViewModel(container) }
     val authVm: AuthViewModel = viewModel { AuthViewModel(container) }
+    val pushVm: NotificationPreferencesViewModel =
+        viewModel { NotificationPreferencesViewModel(container.pushPreferences) }
     val state by vm.state.collectAsState()
+    val pushState by pushVm.state.collectAsState()
     val store = remember { SettingsStore(context) }
     val dark by store.darkThemeFlow.collectAsState(initial = true)
     val voiceReplies by store.voiceRepliesFlow.collectAsState(initial = false)
+    val notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) { vm.load() }
+    LaunchedEffect(Unit) {
+        vm.load()
+        pushVm.load()
+    }
 
     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
@@ -55,7 +64,39 @@ fun SettingsScreen(
 
         TextButton(onClick = onOpenNotifications) { Text("Notifications") }
         TextButton(onClick = onOpenMemory) { Text("Memory") }
-        TextButton(onClick = onRequestNotificationPermission) { Text("Enable notifications") }
+
+        Text("Push notifications", style = MaterialTheme.typography.titleMedium)
+        if (!notificationsEnabled) {
+            Text(
+                "Android notifications are disabled for BLITZ. Push preferences cannot " +
+                    "deliver until permission is granted.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            TextButton(onClick = onRequestNotificationPermission) {
+                Text("Enable notifications")
+            }
+        } else {
+            Text(
+                "Android notifications are enabled. Preferences are stored on your account " +
+                    "and apply to every device.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        pushState.preferences?.let { prefs ->
+            RowSwitch("Allow push notifications", prefs.pushEnabled) { pushVm.setPushEnabled(it) }
+            RowSwitch("Workflow completed", prefs.workflowCompleted) { pushVm.setWorkflowCompleted(it) }
+            RowSwitch("Workflow failed", prefs.workflowFailed) { pushVm.setWorkflowFailed(it) }
+            RowSwitch("Approvals", prefs.approvalRequired) { pushVm.setApprovalRequired(it) }
+            RowSwitch("Automations", prefs.automation) { pushVm.setAutomation(it) }
+            RowSwitch("Important system alerts", prefs.systemAlert) { pushVm.setSystemAlert(it) }
+        }
+        if (pushState.isLoading) Text("Loading push preferences…")
+        pushState.error?.let { error ->
+            Text(error, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { pushVm.load() }) { Text("Retry") }
+        }
+        pushState.status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+
         Text("Version ${BuildConfig.VERSION_NAME}")
         Text("Connection: ${if (BuildConfig.API_BASE_URL.startsWith("https")) "HTTPS" else "development HTTP"}")
         Button(onClick = {

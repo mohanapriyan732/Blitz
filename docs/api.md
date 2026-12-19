@@ -121,6 +121,8 @@ before multi-instance deployment. Exceeding it returns `429` with
 |---|---|---|
 | GET | `/v1/devices` | Active devices of the caller, paginated. FCM tokens are never returned. |
 | POST | `/v1/devices` | Register a device. `201`; `409` if the FCM token is already registered. |
+| PUT | `/v1/devices/{device_id}/push-token` | Register/rotate the FCM token of an owned device. `204`; `404` if not owned. Detaches the token from stale rows. |
+| DELETE | `/v1/devices/{device_id}/push-token` | Remove the push token. `204`; `404` if not owned. |
 | DELETE | `/v1/devices/{device_id}` | Deactivate and revoke the push token. `204`; `404` if not owned/missing. |
 
 `POST` body:
@@ -378,13 +380,24 @@ Invalid/stale/replayed requests return 401/409 with codes
 }
 ```
 
-### Notifications (M4C)
+### Notifications (M4C/M9)
 
 `GET /v1/notifications` (paginated, `unread_only` filter),
 `GET /v1/notifications/{id}`,
 `POST /v1/notifications/{id}/read`,
-`POST /v1/notifications/read-all`.
-No push delivery is claimed; in-app records are durable.
+`POST /v1/notifications/read-all`,
+`GET /v1/notifications/preferences`,
+`PATCH /v1/notifications/preferences`.
+
+Preferences body (all fields optional): `push_enabled`, `workflow_completed`,
+`workflow_failed`, `approval_required`, `automation`, `system_alert`.
+
+Delivery: FCM data messages carry only `v`, `notification_id` and `type`; the
+client fetches the authoritative notification. Delivery state lives in
+`notification_deliveries` (queued/sending/sent/retrying/failed/skipped) and is
+advanced by the signed internal `POST /internal/push/tick`. `sent` means FCM
+accepted the message - it does not mean the user saw or read it. Without FCM
+credentials, notifications remain available in-app.
 
 ### Device commands (M4C)
 

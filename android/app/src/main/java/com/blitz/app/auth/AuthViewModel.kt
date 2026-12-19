@@ -35,6 +35,8 @@ class AuthViewModel(private val container: AppContainer) : ViewModel() {
         if (result is AppResult.Success) {
             container.session.saveDeviceId(result.value.id)
         }
+        // Best effort: without Firebase configuration this is a no-op.
+        container.pushTokens.sync()
     }
 
     fun signOut() = viewModelScope.launch {

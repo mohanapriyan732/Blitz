@@ -18,7 +18,6 @@ import com.blitz.app.data.local.MIGRATION_2_3
 import com.blitz.app.data.local.MIGRATION_3_4
 import com.blitz.app.data.local.BlitzDatabase
 import com.blitz.app.devicecommands.DeviceCommandRepository
-import com.blitz.app.notifications.NotificationRepository
 import com.blitz.app.workflow.WorkflowRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +37,15 @@ import com.blitz.app.local.OccurrenceHandler
 import com.blitz.app.local.SystemLocalClock
 import com.blitz.app.memory.ApiMemoryRepository
 import com.blitz.app.memory.MemoryRepository
+import com.blitz.app.notifications.ApiNotificationRepository
+import com.blitz.app.notifications.NotificationRepository
+import com.blitz.app.push.AndroidPushNotifier
+import com.blitz.app.push.ApiNotificationPreferencesRepository
+import com.blitz.app.push.ApiPushTokenApi
+import com.blitz.app.push.FirebaseTokenProvider
+import com.blitz.app.push.NotificationPreferencesRepository
+import com.blitz.app.push.PushDisplayHandler
+import com.blitz.app.push.PushTokenRegistrar
 
 class AppContainer(context: Context) {
     val session = SessionManager(context)
@@ -91,8 +99,21 @@ class AppContainer(context: Context) {
 
     val conversations = ConversationRepository(api, database.dao())
     val memories: MemoryRepository = ApiMemoryRepository(api)
+    val notifications: NotificationRepository = ApiNotificationRepository(api)
+    val pushPreferences: NotificationPreferencesRepository =
+        ApiNotificationPreferencesRepository(api)
+    private val firebaseTokens = FirebaseTokenProvider(context)
+    val pushTokens = PushTokenRegistrar(
+        deviceId = { session.deviceId() },
+        hasSession = { session.accessToken() != null },
+        tokenProvider = { firebaseTokens.token() },
+        api = ApiPushTokenApi(api),
+    )
+    val pushDisplay = PushDisplayHandler(
+        notifications = notifications,
+        notifier = AndroidPushNotifier(context),
+    )
     val workflows = WorkflowRepository(api)
-    val notifications = NotificationRepository(api)
     val deviceCommands = DeviceCommandRepository(
         api,
         database.dao(),

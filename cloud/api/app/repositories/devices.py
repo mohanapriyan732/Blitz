@@ -91,3 +91,61 @@ async def get_by_id(
         user_id,
     )
     return _to_device(row) if row else None
+
+
+async def clear_token_everywhere(
+    conn: asyncpg.Connection, token: str, *, keep_device_id: UUID | None = None
+) -> int:
+    """A push token belongs to one physical device: detach it from stale rows.
+
+    This never grants access - it only stops deliveries to the old owner.
+    """
+    result = await conn.execute(
+        """
+        update public.devices
+           set fcm_token = null, fcm_token_updated_at = now()
+         where fcm_token = $1 and ($2::uuid is null or id <> $2)
+        """,
+        token,
+        keep_device_id,
+    )
+    return int(result.split()[-1])
+
+
+async def set_push_token(
+    conn: asyncpg.Connection, user_id: UUID, device_id: UUID, token: str
+) -> bool:
+    """Register/rotate the token of one owned device (caller holds a transaction)."""
+    owned = await conn.fetchval(
+        "select 1 from public.devices where id = $1 and user_id = $2 and is_active",
+        device_id,
+        user_id,
+    )
+    if not owned:
+        return False
+    await clear_token_everywhere(conn, token, keep_device_id=device_id)
+    await conn.execute(
+        """
+        update public.devices
+           set fcm_token = $1, fcm_token_updated_at = now(), last_seen_at = now()
+         where id = $2 and user_id = $3
+        """,
+        token,
+        device_id,
+        user_id,
+    )
+    return True
+
+
+async def clear_push_token(conn: asyncpg.Connection, user_id: UUID, device_id: UUID) -> bool:
+    row = await conn.fetchval(
+        """
+        update public.devices
+           set fcm_token = null, fcm_token_updated_at = now()
+         where id = $1 and user_id = $2
+         returning id
+        """,
+        device_id,
+        user_id,
+    )
+    return row is not None

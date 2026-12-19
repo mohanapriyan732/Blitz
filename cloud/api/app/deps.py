@@ -10,6 +10,7 @@ from app.contracts.api import PaginationParams
 from app.db import Database
 from app.errors import ApiError, ErrorCode
 from app.services.memory import MemoryService
+from app.services.push import PushService
 from app.tools.gateway import ToolGateway
 from app.tools.registry import ToolRegistry
 
@@ -31,6 +32,16 @@ def get_memory_service(request: Request) -> MemoryService:
 
 
 MemoryServiceDep = Annotated[MemoryService, Depends(get_memory_service)]
+
+
+def get_push_service(request: Request) -> PushService:
+    service = getattr(request.app.state, "push_service", None)
+    if service is None:
+        raise ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "Push delivery is not configured.")
+    return service
+
+
+PushServiceDep = Annotated[PushService, Depends(get_push_service)]
 
 
 def get_tool_registry(request: Request) -> ToolRegistry:

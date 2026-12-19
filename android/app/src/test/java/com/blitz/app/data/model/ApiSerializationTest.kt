@@ -69,6 +69,17 @@ class ApiSerializationTest {
     }
 
     @Test
+    fun `notification preference update omits untouched categories`() {
+        val encoder = Json { encodeDefaults = true }
+        val encoded = encoder.encodeToString(
+            NotificationPreferencesUpdate(approvalRequired = false)
+        )
+        assertTrue(encoded.contains("approval_required"))
+        assertTrue(!encoded.contains("push_enabled"))
+        assertTrue(!encoded.contains("workflow_completed"))
+    }
+
+    @Test
     fun `memory response parses m8 fields`() {
         val payload = """
             {"id":"m1","kind":"goal","content":"ship M8","importance":4,

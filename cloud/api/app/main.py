@@ -42,6 +42,7 @@ from app.scheduling.service import SchedulerService
 from app.services import ChatService, ContextBuilder, MemoryService
 from app.services.device_commands import DeviceCommandService
 from app.services.notifications import NotificationService
+from app.services.push import FcmTransport, PushService, build_fcm_transport
 from app.tools.catalog import build_default_registry
 from app.tools.gateway import ToolGateway
 from app.tools.registry import ToolRegistry
@@ -63,6 +64,7 @@ def create_app(
     rate_limiter: RateLimiter | None = None,
     llm_router: ProviderRouter | None = None,
     tool_registry: ToolRegistry | None = None,
+    fcm_transport: FcmTransport | None = None,
 ) -> FastAPI:
     """Application factory.
 
@@ -137,7 +139,18 @@ def create_app(
             WorkflowService(db=db, planner=planner) if resolved is not None else None
         )
         app.state.approval_service = ApprovalService(db) if resolved is not None else None
-        notification_service = NotificationService(db) if resolved is not None else None
+        push_transport = fcm_transport
+        if resolved is not None and push_transport is None:
+            push_transport = build_fcm_transport(resolved)
+        push_service = (
+            PushService(db=db, settings=resolved, transport=push_transport)
+            if resolved is not None and push_transport is not None
+            else None
+        )
+        app.state.push_service = push_service
+        notification_service = (
+            NotificationService(db, push=push_service) if resolved is not None else None
+        )
         app.state.notification_service = notification_service
         app.state.device_command_service = (
             DeviceCommandService(db=db, settings=resolved) if resolved is not None else None
@@ -170,6 +183,8 @@ def create_app(
             await db.close()
             if http_client is not None:
                 await http_client.aclose()
+            if push_transport is not None:
+                await push_transport.aclose()
 
     app = FastAPI(
         title="BLITZ API",

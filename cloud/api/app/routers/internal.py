@@ -9,9 +9,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header
 
-from app.contracts import DispatchResponse, OpsMetricsResponse, WorkerTickResponse
+from app.contracts import (
+    DispatchResponse,
+    OpsMetricsResponse,
+    PushTickResponse,
+    WorkerTickResponse,
+)
 from app.deps import (
     OpsDep,
+    PushServiceDep,
     RetentionDep,
     SchedulerDep,
     WorkflowWorkerDep,
@@ -56,6 +62,15 @@ async def dispatch_tick(
 ) -> DispatchResponse:
     """Claim due automations and create bounded durable work."""
     return await scheduler.dispatch(worker_id=x_worker_id or "dispatcher")
+
+
+@router.post(
+    "/push/tick",
+    response_model=PushTickResponse,
+)
+async def push_tick(push: PushServiceDep) -> PushTickResponse:
+    """Deliver at most one bounded batch of queued push notifications."""
+    return await push.tick()
 
 
 @router.get(

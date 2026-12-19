@@ -92,6 +92,12 @@ class DeviceResponse(ContractModel):
     updated_at: datetime
 
 
+class PushTokenUpdate(ContractModel):
+    """Token registration for one owned device. Never echoed back."""
+
+    fcm_token: str = Field(min_length=1, max_length=4096)
+
+
 # ---------------------------------------------------------------------------
 # Conversations and messages
 # ---------------------------------------------------------------------------
@@ -474,6 +480,35 @@ class NotificationResponse(ContractModel):
     approval_id: uuid.UUID | None = None
     read_at: datetime | None = None
     created_at: datetime
+
+
+class NotificationPreferencesResponse(ContractModel):
+    push_enabled: bool
+    workflow_completed: bool
+    workflow_failed: bool
+    approval_required: bool
+    automation: bool
+    system_alert: bool
+    updated_at: datetime
+
+
+class NotificationPreferencesUpdate(ContractModel):
+    push_enabled: bool | None = None
+    workflow_completed: bool | None = None
+    workflow_failed: bool | None = None
+    approval_required: bool | None = None
+    automation: bool | None = None
+    system_alert: bool | None = None
+
+
+class PushTickResponse(ContractModel):
+    """Delivery worker result. `sent` is FCM acceptance, not user visibility."""
+
+    claimed: int = 0
+    sent: int = 0
+    retrying: int = 0
+    failed: int = 0
+    skipped: int = 0
 
 
 class DeviceCommandCreate(ContractModel):

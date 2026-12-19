@@ -1,5 +1,6 @@
 """Authenticated device command APIs (cloud contract for future Android client)."""
 
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -11,8 +12,15 @@ from app.contracts import (
     DeviceCommandResponse,
     Page,
 )
-from app.deps import CurrentUser, DeviceCommandServiceDep, PaginationDep
+from app.deps import (
+    CurrentUser,
+    DeviceCommandServiceDep,
+    NotificationServiceDep,
+    PaginationDep,
+)
 from app.rate_limit import enforce_rate_limit
+
+logger = logging.getLogger("blitz.device_commands")
 
 router = APIRouter(
     prefix="/v1/devices/commands",
@@ -92,6 +100,22 @@ async def acknowledge_command(
     payload: DeviceAckRequest,
     user: CurrentUser,
     service: DeviceCommandServiceDep,
+    notifier: NotificationServiceDep,
     device_id: Annotated[UUID, Query()],
 ) -> DeviceCommandResponse:
-    return _response(await service.acknowledge(user.id, command_id, device_id, payload))
+    result = await service.acknowledge(user.id, command_id, device_id, payload)
+    if result.error_category:
+        # Device problems are the one real producer of the system_alert
+        # category. Notification failure must never fail the ack itself.
+        try:
+            await notifier.emit(
+                user.id,
+                "system_alert",
+                "Device action failed",
+                f"{result.tool_id} failed on your device ({result.error_category}).",
+                event_key=f"system_alert:{result.id}",
+                workflow_execution_id=result.workflow_execution_id,
+            )
+        except Exception:
+            logger.warning("device failure notification failed")
+    return _response(result)

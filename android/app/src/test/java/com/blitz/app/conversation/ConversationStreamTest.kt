@@ -93,6 +93,17 @@ private data class FakeApi(val sse: String, val errorCode: Int? = null) : BlitzA
     override suspend fun notifications(limit: Int) = response(Page<AppNotification>())
     override suspend fun markRead(id: String) = TODO()
     override suspend fun markAllRead() = response(mapOf("marked" to 0))
+    override suspend fun notification(id: String) = TODO()
+    override suspend fun notificationPreferences() =
+        response(com.blitz.app.data.model.NotificationPreferences())
+    override suspend fun updateNotificationPreferences(
+        body: com.blitz.app.data.model.NotificationPreferencesUpdate,
+    ) = TODO()
+    override suspend fun registerPushToken(
+        deviceId: String,
+        body: com.blitz.app.data.model.PushTokenUpdate,
+    ) = voidResponse()
+    override suspend fun unregisterPushToken(deviceId: String) = voidResponse()
     override suspend fun commands(limit: Int) = response(Page<DeviceCommand>())
     override suspend fun pollCommands(deviceId: String, limit: Int) = response(emptyList<DeviceCommand>())
     override suspend fun acknowledge(id: String, deviceId: String, body: DeviceAck) = TODO()

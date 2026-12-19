@@ -283,8 +283,15 @@ Access to production logs is limited to operators.
 - TLS everywhere; cleartext traffic disabled in Android network config.
 - Android `android:allowBackup="false"` for auth material; exported
   activities/services minimized; runtime permissions requested in context.
-- FCM payloads contain ids and short display text only, never tokens or
-  sensitive content.
+- FCM payloads contain opaque ids and a type only - no tokens, titles, bodies,
+  memory or conversation content. The app fetches the authoritative
+  notification from FastAPI before displaying it.
+- FCM service-account credentials are server-only; Android holds only
+  `google-services.json` (public project config).
+- A registration token belongs to one device row; token rotation detaches it
+  from stale rows so another account cannot receive the push.
+- Push acceptance is never treated as user read; `notifications.read_at` only
+  changes through authenticated user APIs.
 - No always-listening microphone. Voice capture is an explicit, visible
   session; microphone permission is requested only when used.
 - Exact-alarm permission is respected; the app explains the fallback rather

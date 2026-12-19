@@ -1,10 +1,13 @@
 """Durable in-app notification service with event de-duplication."""
 
+import logging
 from uuid import UUID
 
 from app.db import Database
 from app.errors import not_found
 from app.repositories import notifications
+
+logger = logging.getLogger("blitz.notifications")
 
 EVENT_TYPES = {
     "approval_required",
@@ -13,12 +16,14 @@ EVENT_TYPES = {
     "automation_executed",
     "automation_skipped",
     "automation_failed",
+    "system_alert",
 }
 
 
 class NotificationService:
-    def __init__(self, db: Database) -> None:
+    def __init__(self, db: Database, push=None) -> None:
         self._db = db
+        self._push = push
 
     async def emit(
         self,
@@ -57,6 +62,14 @@ class NotificationService:
                     "delete from public.notifications where id = $1", notification.id
                 )
                 return None
+        # Push is best-effort and outside the notification transaction: a push
+        # failure can never lose the in-app notification or fail a workflow.
+        if self._push is not None:
+            try:
+                async with self._db.transaction() as conn:
+                    await self._push.enqueue(conn, notification)
+            except Exception:
+                logger.warning("push enqueue failed")
         return notification.id
 
     async def list(self, user_id: UUID, *, limit: int, offset: int, unread_only: bool = False):
@@ -82,3 +95,15 @@ class NotificationService:
     async def mark_all_read(self, user_id: UUID) -> int:
         async with self._db.connection() as conn:
             return await notifications.mark_all_read(conn, user_id)
+
+    async def preferences(self, user_id: UUID):
+        from app.repositories import notification_preferences
+
+        async with self._db.connection() as conn:
+            return await notification_preferences.get(conn, user_id)
+
+    async def update_preferences(self, user_id: UUID, payload):
+        from app.repositories import notification_preferences
+
+        async with self._db.connection() as conn:
+            return await notification_preferences.update(conn, user_id, payload)

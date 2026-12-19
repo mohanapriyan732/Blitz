@@ -67,6 +67,11 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.8.5")
 
+    implementation("com.google.firebase:firebase-messaging:24.1.2")
+    // Firebase transitively requests fragment 1.1.0, which is incompatible with
+    // the ActivityResult APIs used by MainActivity. Pin a current version.
+    implementation("androidx.fragment:fragment:1.8.5")
+
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-kotlinx-serialization:2.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
@@ -95,4 +100,11 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+}
+
+// Firebase is optional for local development: without google-services.json the
+// messaging service stays inert (no FirebaseApp is initialized) and the build
+// still succeeds. Never commit google-services.json or server credentials.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

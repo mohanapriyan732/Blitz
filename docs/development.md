@@ -46,6 +46,20 @@ ruff format --check .
 
 On macOS/Linux use `source .venv/bin/activate`.
 
+### Firebase / FCM (optional)
+
+Push delivery needs a Firebase project; everything else works without it.
+
+- Android: place the public `google-services.json` in `android/app/`
+  (gitignored). Without it the app builds and push registration is inert.
+- Server: set the server-only `FCM_PROJECT_ID` and
+  `FCM_SERVICE_ACCOUNT_JSON` (inline JSON or a path to the service-account
+  file). Never commit or log it.
+- Without credentials, delivery rows stay queued and notifications remain
+  available through the in-app API. The push tick is a no-op.
+- Delivery retries are bounded (`PUSH_MAX_ATTEMPTS`) with exponential backoff;
+  permanent FCM errors clear the invalid device token.
+
 Run locally:
 
 ```powershell
