@@ -12,8 +12,7 @@ class LocalScheduleResyncWorker(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
         val container = (applicationContext as BlitzApplication).container
-        val active = container.database.dao().activeLocalSchedules()
-        when (container.localSchedules.reconcile(active)) {
+        when (container.localSchedules.reconcile()) {
             is LocalActionResult.Failed -> Result.retry()
             else -> Result.success()
         }

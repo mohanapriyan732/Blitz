@@ -3,6 +3,10 @@ package com.blitz.app
 import android.app.Application
 import android.content.Context
 import androidx.room.Room
+import androidx.work.BackoffPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import com.blitz.app.auth.AuthApi
 import com.blitz.app.auth.AuthRepository
 import com.blitz.app.auth.SessionManager
@@ -11,10 +15,16 @@ import com.blitz.app.core.network.BlitzApi
 import com.blitz.app.core.network.NetworkModule
 import com.blitz.app.data.local.MIGRATION_1_2
 import com.blitz.app.data.local.MIGRATION_2_3
+import com.blitz.app.data.local.MIGRATION_3_4
 import com.blitz.app.data.local.BlitzDatabase
 import com.blitz.app.devicecommands.DeviceCommandRepository
 import com.blitz.app.notifications.NotificationRepository
 import com.blitz.app.workflow.WorkflowRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
+import java.util.concurrent.TimeUnit
 
 import com.blitz.app.local.AndroidPermissionChecker
 import com.blitz.app.local.AndroidScheduleDriver
@@ -22,7 +32,9 @@ import com.blitz.app.local.LocalActionExecutor
 import com.blitz.app.local.LocalActionParser
 import com.blitz.app.local.LocalNotifier
 import com.blitz.app.local.LocalPermissionChecker
+import com.blitz.app.local.LocalScheduleAccountCoordinator
 import com.blitz.app.local.LocalScheduleRepository
+import com.blitz.app.local.OccurrenceHandler
 import com.blitz.app.local.SystemLocalClock
 
 class AppContainer(context: Context) {
@@ -34,21 +46,46 @@ class AppContainer(context: Context) {
         context.applicationContext,
         BlitzDatabase::class.java,
         "blitz.db",
-    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val localNotifier = LocalNotifier(context)
     val localPermissions: LocalPermissionChecker = AndroidPermissionChecker(context)
     private val localDriver = AndroidScheduleDriver(context, localPermissions)
     private val localClock = SystemLocalClock()
     private val localParser = LocalActionParser(localClock)
+    private fun currentOwner(): String = session.currentUserId() ?: "local"
+    private val localMutex = Mutex()
     val localSchedules = LocalScheduleRepository(
         dao = database.dao(),
         driver = localDriver,
         permissions = localPermissions,
         clock = localClock,
-        ownerId = { session.currentUserId() ?: "local" },
+        ownerId = ::currentOwner,
+        notifier = localNotifier,
+        mutex = localMutex,
+    )
+    val occurrenceHandler = OccurrenceHandler(
+        dao = database.dao(),
+        driver = localDriver,
+        notifier = localNotifier,
+        permissions = localPermissions,
+        clock = localClock,
+        ownerId = ::currentOwner,
+        mutex = localMutex,
     )
     val localActions = LocalActionExecutor(localParser, localSchedules, localPermissions)
+    private val localAccounts = LocalScheduleAccountCoordinator(
+        sessionState = session.state,
+        repository = localSchedules,
+        scope = appScope,
+    )
+
+    init {
+        // Applies the single-active-owner policy on startup and every
+        // sign-in/sign-out/account switch.
+        localAccounts.start()
+    }
 
     val conversations = ConversationRepository(api, database.dao())
     val workflows = WorkflowRepository(api)
@@ -83,10 +120,15 @@ class BlitzApplication : Application() {
         // Re-arm persisted schedules after process/app restart and after exact-alarm
         // permission revocation (the OS cancels exact alarms when permission is lost).
         runCatching {
-            androidx.work.WorkManager.getInstance(this).enqueueUniqueWork(
+            WorkManager.getInstance(this).enqueueUniqueWork(
                 com.blitz.app.local.LocalScheduleResyncWorker.NAME,
-                androidx.work.ExistingWorkPolicy.KEEP,
-                androidx.work.OneTimeWorkRequestBuilder<com.blitz.app.local.LocalScheduleResyncWorker>()
+                ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<com.blitz.app.local.LocalScheduleResyncWorker>()
+                    .setBackoffCriteria(
+                        BackoffPolicy.EXPONENTIAL,
+                        30,
+                        TimeUnit.SECONDS,
+                    )
                     .build(),
             )
         }

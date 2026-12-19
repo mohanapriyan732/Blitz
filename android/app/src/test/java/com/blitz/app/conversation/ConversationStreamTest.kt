@@ -122,9 +122,11 @@ private class FakeDao : BlitzDao {
     override suspend fun activeLocalSchedules() = emptyList<com.blitz.app.data.local.LocalScheduleEntity>()
     override suspend fun activeLocalSchedulesForOwner(ownerId: String) = emptyList<com.blitz.app.data.local.LocalScheduleEntity>()
     override suspend fun localSchedule(id: String) = null
+    override suspend fun allLocalSchedules() = emptyList<com.blitz.app.data.local.LocalScheduleEntity>()
     override suspend fun ownedLocalSchedule(id: String, ownerId: String) = null
     override suspend fun upsertLocalSchedule(schedule: com.blitz.app.data.local.LocalScheduleEntity) = Unit
     override suspend fun setLocalScheduleStatus(id: String, status: String, now: Long) = Unit
     override suspend fun setOwnedLocalScheduleStatus(id: String, status: String, now: Long, ownerId: String) = Unit
     override suspend fun activeByType(type: String, ownerId: String) = emptyList<com.blitz.app.data.local.LocalScheduleEntity>()
+    override suspend fun visibleForOwner(ownerId: String) = emptyList<com.blitz.app.data.local.LocalScheduleEntity>()
 }

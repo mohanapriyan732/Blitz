@@ -242,6 +242,9 @@ Offline: the Android app can create local alarms/reminders directly from Room
 and sync later. Cloud-requested device commands expire (`expires_at`) and fail
 cleanly if the device is unreachable.
 
+Local scheduling itself (recurrence, account isolation, missed handling) is
+documented in `docs/local-scheduling.md`.
+
 ### 5.4 Conversation engine (M3)
 
 The implemented path is a typed service pipeline, not yet a multi-agent graph:

@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import com.blitz.app.data.local.LocalScheduleEntity
 
 /** Android AlarmManager driver. All PendingIntents have stable, unique identities. */
@@ -20,7 +19,7 @@ class AndroidScheduleDriver(
             ?: return ScheduleOutcome(false, reason = "AlarmManager unavailable")
         val pendingIntent = pendingIntentFor(entity)
         val exact = permissions.canScheduleExactAlarms()
-        if (exact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (exact) {
             try {
                 manager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
@@ -61,6 +60,7 @@ class AndroidScheduleDriver(
             .setAction(ACTION_LOCAL_SCHEDULE)
             .setData(Uri.parse("blitz://schedule/${entity.id}"))
             .putExtra(EXTRA_SCHEDULE_ID, entity.id)
+            .putExtra(EXTRA_OCCURRENCE_MILLIS, entity.targetEpochMillis)
 
     private fun pendingIntentFor(entity: LocalScheduleEntity): PendingIntent {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -85,5 +85,6 @@ class AndroidScheduleDriver(
     companion object {
         const val ACTION_LOCAL_SCHEDULE = "com.blitz.app.LOCAL_SCHEDULE"
         const val EXTRA_SCHEDULE_ID = "schedule_id"
+        const val EXTRA_OCCURRENCE_MILLIS = "occurrence_millis"
     }
 }

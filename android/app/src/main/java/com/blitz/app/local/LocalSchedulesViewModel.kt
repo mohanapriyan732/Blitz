@@ -37,13 +37,34 @@ class LocalSchedulesViewModel(private val container: AppContainer) : ViewModel()
 
     private suspend fun refreshItems() {
         _state.value = _state.value.copy(
-            items = container.localSchedules.activeForOwner(),
+            items = container.localSchedules.visibleForOwner(),
         )
     }
 
     fun cancel(id: String) = viewModelScope.launch {
         _state.value = _state.value.copy(
             status = describe(container.localSchedules.cancelById(id)),
+        )
+        refreshItems()
+    }
+
+    fun pause(id: String) = viewModelScope.launch {
+        _state.value = _state.value.copy(
+            status = describe(container.localSchedules.pause(id)),
+        )
+        refreshItems()
+    }
+
+    fun resume(id: String) = viewModelScope.launch {
+        _state.value = _state.value.copy(
+            status = describe(container.localSchedules.resume(id)),
+        )
+        refreshItems()
+    }
+
+    fun retry(id: String) = viewModelScope.launch {
+        _state.value = _state.value.copy(
+            status = describe(container.localSchedules.retry(id)),
         )
         refreshItems()
     }

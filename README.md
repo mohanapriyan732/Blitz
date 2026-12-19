@@ -63,7 +63,7 @@ Blitz/
 | Durable workflow engine | Planner, state machines, fenced worker, recovery, approvals (M4B) |
 | Scheduling and cloud automation | Automations, HMAC dispatch, notifications, device command contract (M4C) |
 | Android app | Compose client, auth, chat/SSE, voice, activity, approvals, notifications, device commands (M5) |
-| Local actions | Deterministic local intents, Room schedules, AlarmManager, boot recovery (M6) |
+| Local actions | Deterministic local intents, Room schedules, AlarmManager, recurring alarms/reminders, account isolation, boot recovery (M6/M7) |
 | Full multi-agent graph | Not started (later milestone) |
 | Durable execution engine | Not started (M4) |
 | Android app | Not started (M5) |

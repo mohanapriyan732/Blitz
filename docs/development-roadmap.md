@@ -310,14 +310,22 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M7** (pending review) - FCM delivery, cloud/device action parity,
+Next: **M8** (pending review) - FCM delivery, cloud/device action parity,
 memory centre and integration surfaces.
 
 M6 outcome: deterministic local action parsing, Room-authoritative alarms,
-timers and reminders (schema v3 with account ownership), AlarmManager driver
+timers and reminders (schema v4 with account ownership), AlarmManager driver
 with exact-alarm fallback/permission recovery, boot/time-change/startup
 reconciliation, local schedules UI and 60 passing JVM tests including a
 Robolectric v1-to-v3 migration test.
+
+M7 outcome: recurring alarms/reminders (daily, weekly weekdays, monthly with
+skip policy), occurrence-level dedupe and truthful delivery outcomes,
+single-active-owner account-switch policy, missed-schedule policy with one
+aggregate notification, pause/resume UI, shared delivery/reconciliation lock,
+schema v4 migration and 110 passing JVM/Robolectric tests. Full design in
+`docs/local-scheduling.md`; no emulator or device was available for on-device
+validation.
 
 Deferred: emulator/physical-device verification, FCM, recurrence for local
 alarms, cloud action routing and rebuild of the approval notifications UI.

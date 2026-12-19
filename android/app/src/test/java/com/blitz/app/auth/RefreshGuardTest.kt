@@ -18,14 +18,18 @@ class RefreshGuardTest {
         val outcomes = synchronizedList(mutableListOf<String>())
 
         val captureLock = Any()
+        val captured = CountDownLatch(8)
+        val proceed = CountDownLatch(1)
         val threads = (1..8).map {
             Thread {
                 start.await()
-                val (captured, generation) = synchronized(captureLock) {
+                val (token, generation) = synchronized(captureLock) {
                     current.get() to guard.generation()
                 }
+                captured.countDown()
+                proceed.await()
                 guard.refreshOnce(
-                    capturedToken = captured,
+                    capturedToken = token,
                     capturedGeneration = generation,
                     currentToken = { current.get() },
                     refresh = {
@@ -41,6 +45,10 @@ class RefreshGuardTest {
         }
         threads.forEach { it.start() }
         start.countDown()
+        // Ensure every caller captured the pre-refresh token/generation so the
+        // "only one refresh" property is deterministic, not timing-dependent.
+        captured.await()
+        proceed.countDown()
         done.await()
 
         assertEquals(8, outcomes.size)

@@ -80,6 +80,92 @@ class LocalActionParserTest {
     }
 
     @Test
+    fun `daily recurring alarm parsed`() {
+        val action = (parser.interpret("Wake me up every day at 6:30 AM") as LocalInterpretation.Proposal)
+            .action as LocalActionProposal.SetRecurringAlarm
+        assertEquals(RecurrenceSpec.Daily, action.recurrence)
+        assertEquals(6, action.hour)
+        assertEquals(30, action.minute)
+    }
+
+    @Test
+    fun `weekday recurring reminder parsed with label`() {
+        val action = (parser.interpret("Remind me to study every weekday at 7 PM") as LocalInterpretation.Proposal)
+            .action as LocalActionProposal.CreateRecurringReminder
+        assertEquals(
+            RecurrenceSpec.Weekly(
+                setOf(
+                    java.time.DayOfWeek.MONDAY,
+                    java.time.DayOfWeek.TUESDAY,
+                    java.time.DayOfWeek.WEDNESDAY,
+                    java.time.DayOfWeek.THURSDAY,
+                    java.time.DayOfWeek.FRIDAY,
+                )
+            ),
+            action.recurrence,
+        )
+        assertEquals("study", action.label)
+        assertEquals(19, action.hour)
+    }
+
+    @Test
+    fun `selected weekdays parsed`() {
+        val action = (parser.interpret("Remind me every Monday and Friday at 5 PM") as LocalInterpretation.Proposal)
+            .action as LocalActionProposal.CreateRecurringReminder
+        assertEquals(
+            RecurrenceSpec.Weekly(
+                setOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.FRIDAY)
+            ),
+            action.recurrence,
+        )
+        assertEquals("Reminder", action.label)
+    }
+
+    @Test
+    fun `monthly recurrence parsed`() {
+        val action = (parser.interpret("Every month on the 15th at 9 AM") as LocalInterpretation.Proposal)
+            .action as LocalActionProposal.SetRecurringAlarm
+        assertEquals(RecurrenceSpec.Monthly(15), action.recurrence)
+        assertEquals(9, action.hour)
+    }
+
+    @Test
+    fun `monthly reminder of every month parsed`() {
+        val action = (parser.interpret("Remind me on the 15th of every month at 9 am") as LocalInterpretation.Proposal)
+            .action as LocalActionProposal.CreateRecurringReminder
+        assertEquals(RecurrenceSpec.Monthly(15), action.recurrence)
+        assertEquals("Reminder", action.label)
+    }
+
+    @Test
+    fun `multiple monthly days ask for clarification`() {
+        assertTrue(
+            parser.interpret("Every month on the 15th and 20th at 9 AM") is
+                LocalInterpretation.Clarification
+        )
+    }
+
+    @Test
+    fun `recurrence without time asks for clarification`() {
+        assertTrue(parser.interpret("Every Monday") is LocalInterpretation.Clarification)
+    }
+
+    @Test
+    fun `recurring bare hour asks for clarification`() {
+        assertTrue(parser.interpret("Every day at 7") is LocalInterpretation.Clarification)
+    }
+
+    @Test
+    fun `recurring timer is rejected`() {
+        assertTrue(parser.interpret("Set a timer every 5 minutes") is LocalInterpretation.Clarification)
+    }
+
+    @Test
+    fun `ordinary conversation with every is not intercepted`() {
+        assertTrue(parser.interpret("I run every day at 6 am") is LocalInterpretation.NotLocal)
+    }
+
+    @Test
     fun `absurd timer duration is rejected without overflow`() {
         val result = parser.interpret("Set a timer for 999999999999999999 hours")
         assertTrue(result is LocalInterpretation.Clarification)

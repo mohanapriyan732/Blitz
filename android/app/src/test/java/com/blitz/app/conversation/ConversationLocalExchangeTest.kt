@@ -71,6 +71,7 @@ private class LocalExchangeFakeDao : BlitzDao {
     override suspend fun activeLocalSchedules() = emptyList<LocalScheduleEntity>()
     override suspend fun activeLocalSchedulesForOwner(ownerId: String) = emptyList<LocalScheduleEntity>()
     override suspend fun localSchedule(id: String) = null
+    override suspend fun allLocalSchedules() = emptyList<LocalScheduleEntity>()
     override suspend fun ownedLocalSchedule(id: String, ownerId: String) = null
     override suspend fun upsertLocalSchedule(schedule: LocalScheduleEntity) = Unit
     override suspend fun setLocalScheduleStatus(id: String, status: String, now: Long) = Unit
@@ -81,4 +82,5 @@ private class LocalExchangeFakeDao : BlitzDao {
         ownerId: String,
     ) = Unit
     override suspend fun activeByType(type: String, ownerId: String) = emptyList<LocalScheduleEntity>()
+    override suspend fun visibleForOwner(ownerId: String) = emptyList<LocalScheduleEntity>()
 }

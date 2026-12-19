@@ -1,6 +1,14 @@
 package com.blitz.app.local
 
+import java.time.DayOfWeek
 import java.time.ZoneId
+
+/** Supported recurrence contract. Deliberately limited and structured. */
+sealed interface RecurrenceSpec {
+    data object Daily : RecurrenceSpec
+    data class Weekly(val days: Set<DayOfWeek>) : RecurrenceSpec
+    data class Monthly(val dayOfMonth: Int) : RecurrenceSpec
+}
 
 /** Typed proposal produced by deterministic parsing or an LLM. Never executable. */
 sealed interface LocalActionProposal {
@@ -21,6 +29,22 @@ sealed interface LocalActionProposal {
         val hour: Int,
         val minute: Int,
         val dateEpochDay: Long,
+        val label: String,
+        val timezone: ZoneId,
+    ) : LocalActionProposal
+
+    data class SetRecurringAlarm(
+        val recurrence: RecurrenceSpec,
+        val hour: Int,
+        val minute: Int,
+        val label: String,
+        val timezone: ZoneId,
+    ) : LocalActionProposal
+
+    data class CreateRecurringReminder(
+        val recurrence: RecurrenceSpec,
+        val hour: Int,
+        val minute: Int,
         val label: String,
         val timezone: ZoneId,
     ) : LocalActionProposal

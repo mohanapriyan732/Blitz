@@ -79,6 +79,9 @@ interface BlitzDao {
     @Query("select * from local_schedules where id = :id")
     suspend fun localSchedule(id: String): LocalScheduleEntity?
 
+    @Query("select * from local_schedules")
+    suspend fun allLocalSchedules(): List<LocalScheduleEntity>
+
     @Query("select * from local_schedules where id = :id and ownerId = :ownerId")
     suspend fun ownedLocalSchedule(id: String, ownerId: String): LocalScheduleEntity?
 
@@ -99,6 +102,12 @@ interface BlitzDao {
             "and status = 'scheduled' order by targetEpochMillis asc"
     )
     suspend fun activeByType(type: String, ownerId: String): List<LocalScheduleEntity>
+
+    @Query(
+        "select * from local_schedules where ownerId = :ownerId and status in " +
+            "('scheduled', 'paused', 'missed', 'failed') order by targetEpochMillis asc limit 100"
+    )
+    suspend fun visibleForOwner(ownerId: String): List<LocalScheduleEntity>
 }
 
 @Database(
@@ -108,7 +117,7 @@ interface BlitzDao {
         HandledCommandEntity::class,
         LocalScheduleEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class BlitzDatabase : RoomDatabase() {

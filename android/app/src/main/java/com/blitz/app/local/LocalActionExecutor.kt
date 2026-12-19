@@ -23,6 +23,13 @@ class LocalActionExecutor(
             is LocalActionProposal.CreateReminder -> repository.createReminder(
                 action.hour, action.minute, action.dateEpochDay, action.label, action.timezone
             )
+            is LocalActionProposal.SetRecurringAlarm -> repository.createRecurringAlarm(
+                action.recurrence, action.hour, action.minute, action.label, action.timezone
+            )
+            is LocalActionProposal.CreateRecurringReminder ->
+                repository.createRecurringReminder(
+                    action.recurrence, action.hour, action.minute, action.label, action.timezone
+                )
             is LocalActionProposal.CancelAlarm -> repository.cancel("ALARM", action.query)
             is LocalActionProposal.CancelTimer -> repository.cancel("TIMER", action.query)
             is LocalActionProposal.CancelReminder -> repository.cancel("REMINDER", action.query)

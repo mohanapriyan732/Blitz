@@ -43,6 +43,9 @@ class LocalActionParser(private val clock: LocalClock) {
 
             input.contains("cancel") -> return interpretCancel(input)
 
+            input.contains("every") || Regex("\\b(daily|weekdays?|weekends?|monthly)\\b")
+                .containsMatchIn(input) -> return interpretRecurrence(input)
+
             input.contains("timer") && input.contains("for") -> return interpretTimer(input)
 
             input.contains("alarm") && input.contains("for") -> return interpretAlarm(input)
@@ -66,6 +69,116 @@ class LocalActionParser(private val clock: LocalClock) {
             else -> LocalActionProposal.CancelReminder(query)
         }
         return LocalInterpretation.Proposal(action)
+    }
+
+    private fun interpretRecurrence(input: String): LocalInterpretation {
+        if (input.contains("timer")) {
+            return LocalInterpretation.Clarification(
+                "Timers cannot repeat. I can set a one-time timer, or a recurring alarm or reminder."
+            )
+        }
+        val schedulingVerb = input.contains("remind") || input.contains("alarm") ||
+            input.contains("wake")
+        if (monthDays(input).size > 1) {
+            return LocalInterpretation.Clarification(
+                "I can repeat monthly on one day of the month. Which day?"
+            )
+        }
+        val spec = parseRecurrence(input)
+        if (spec == null) {
+            return if (schedulingVerb || isBareRecurrence(input)) {
+                LocalInterpretation.Clarification(
+                    "How often should it repeat? I support daily, weekly on chosen weekdays, " +
+                        "or monthly on a day of the month."
+                )
+            } else {
+                LocalInterpretation.NotLocal
+            }
+        }
+        val timeInput = monthDayMatch(input)?.let { input.removeRange(it.range) } ?: input
+        val resolved = resolveClockTime(
+            timeInput,
+            defaultLabel = if (input.contains("remind")) "Reminder" else "Alarm",
+        )
+        if (resolved == null) {
+            return if (schedulingVerb || isBareRecurrence(input)) {
+                LocalInterpretation.Clarification(
+                    "What time should it repeat? Please include a clear time such as 6:30 AM."
+                )
+            } else {
+                LocalInterpretation.NotLocal
+            }
+        }
+        if (!schedulingVerb && !isBareRecurrence(input)) return LocalInterpretation.NotLocal
+        val (time, _, label) = resolved
+        return if (input.contains("remind")) {
+            LocalInterpretation.Proposal(
+                LocalActionProposal.CreateRecurringReminder(
+                    spec, time.hour, time.minute, recurringReminderLabel(input), clock.zoneId(),
+                )
+            )
+        } else {
+            LocalInterpretation.Proposal(
+                LocalActionProposal.SetRecurringAlarm(
+                    spec, time.hour, time.minute, label, clock.zoneId(),
+                )
+            )
+        }
+    }
+
+    private fun parseRecurrence(input: String): RecurrenceSpec? {
+        val explicitDays = WEEKDAY_PATTERN.findAll(input)
+            .mapNotNull { WEEKDAY_WORDS[it.value] }
+            .toSet()
+        return when {
+            Regex("\\b(every day|daily)\\b").containsMatchIn(input) -> RecurrenceSpec.Daily
+            Regex("\\b(every weekday|weekdays)\\b").containsMatchIn(input) ->
+                RecurrenceSpec.Weekly(WEEKDAYS)
+            Regex("\\b(every weekend|weekends)\\b").containsMatchIn(input) ->
+                RecurrenceSpec.Weekly(WEEKEND)
+            Regex("\\b(every month|monthly)\\b").containsMatchIn(input) ||
+                input.contains("of every month") -> monthDayMatch(input)
+                ?.groupValues?.drop(1)?.firstNotNullOfOrNull { it.toIntOrNull() }
+                ?.takeIf { it in 1..31 }
+                ?.let { RecurrenceSpec.Monthly(it) }
+            explicitDays.isNotEmpty() && Regex("\\b(every|each)\\b").containsMatchIn(input) ->
+                RecurrenceSpec.Weekly(explicitDays)
+            else -> null
+        }
+    }
+
+    private fun monthDayMatch(input: String): MatchResult? =
+        MONTH_DAY_THE_PATTERN.find(input) ?: MONTH_DAY_ORDINAL_PATTERN.find(input)
+
+    private fun monthDays(input: String): List<Int> =
+        (MONTH_DAY_THE_PATTERN.findAll(input).map { it.groupValues[1] } +
+            MONTH_DAY_ORDINAL_PATTERN.findAll(input).map { it.groupValues[1] })
+            .mapNotNull { it.toIntOrNull() }
+            .distinct()
+            .toList()
+
+    private fun isBareRecurrence(input: String): Boolean {
+        var rest = input
+        TIME_PATTERN.find(rest)?.let { rest = rest.replaceRange(it.range, " ") }
+        monthDayMatch(rest)?.let { rest = rest.replaceRange(it.range, " ") }
+        rest = WEEKDAY_PATTERN.replace(rest, " ")
+        rest = RECURRENCE_FILLER.replace(rest, " ")
+        rest = rest.replace(Regex("[^a-z]+"), " ")
+        return rest.isBlank()
+    }
+
+    private fun recurringReminderLabel(input: String): String {
+        val after = Regex("remind me(?: to)?").find(input)
+            ?.let { input.substring(it.range.last + 1).trim() }
+            ?: return "Reminder"
+        if (after.startsWith("every") || after.startsWith("on the") || after.startsWith("the ")) {
+            return "Reminder"
+        }
+        val cut = listOf(" every ", " at ")
+            .map { after.indexOf(it) }
+            .filter { it >= 0 }
+            .minOrNull() ?: after.length
+        return after.substring(0, cut).trim().takeIf { it.isNotBlank() } ?: "Reminder"
     }
 
     private fun interpretTimer(input: String): LocalInterpretation {
@@ -159,6 +272,47 @@ class LocalActionParser(private val clock: LocalClock) {
 
     companion object {
         private const val MAX_DURATION_MILLIS = 365L * 24 * 60 * 60 * 1000
+        private val WEEKDAYS = setOf(
+            java.time.DayOfWeek.MONDAY,
+            java.time.DayOfWeek.TUESDAY,
+            java.time.DayOfWeek.WEDNESDAY,
+            java.time.DayOfWeek.THURSDAY,
+            java.time.DayOfWeek.FRIDAY,
+        )
+        private val WEEKEND = setOf(
+            java.time.DayOfWeek.SATURDAY,
+            java.time.DayOfWeek.SUNDAY,
+        )
+        private val WEEKDAY_WORDS = mapOf(
+            "monday" to java.time.DayOfWeek.MONDAY,
+            "tuesday" to java.time.DayOfWeek.TUESDAY,
+            "wednesday" to java.time.DayOfWeek.WEDNESDAY,
+            "thursday" to java.time.DayOfWeek.THURSDAY,
+            "friday" to java.time.DayOfWeek.FRIDAY,
+            "saturday" to java.time.DayOfWeek.SATURDAY,
+            "sunday" to java.time.DayOfWeek.SUNDAY,
+            "mon" to java.time.DayOfWeek.MONDAY,
+            "tue" to java.time.DayOfWeek.TUESDAY,
+            "tues" to java.time.DayOfWeek.TUESDAY,
+            "wed" to java.time.DayOfWeek.WEDNESDAY,
+            "weds" to java.time.DayOfWeek.WEDNESDAY,
+            "thu" to java.time.DayOfWeek.THURSDAY,
+            "thur" to java.time.DayOfWeek.THURSDAY,
+            "thurs" to java.time.DayOfWeek.THURSDAY,
+            "fri" to java.time.DayOfWeek.FRIDAY,
+            "sat" to java.time.DayOfWeek.SATURDAY,
+            "sun" to java.time.DayOfWeek.SUNDAY,
+        )
+        private val WEEKDAY_PATTERN = Regex(
+            "\\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|" +
+                "mon|tues|tue|weds|wed|thurs|thur|thu|fri|sat|sun)\\b"
+        )
+        private val MONTH_DAY_THE_PATTERN = Regex("\\b(?:on\\s+)?the\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b")
+        private val MONTH_DAY_ORDINAL_PATTERN = Regex("\\b(\\d{1,2})(?:st|nd|rd|th)\\b")
+        private val RECURRENCE_FILLER = Regex(
+            "\\b(every|each|day|daily|weekday|weekdays|weekend|weekends|week|weeks|" +
+                "month|monthly|on|the|of|at|and|am|pm)\\b"
+        )
         private val TIME_PATTERN = Regex(
             "\\b(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b"
         )

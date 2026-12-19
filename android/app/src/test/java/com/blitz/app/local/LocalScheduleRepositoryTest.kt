@@ -1,10 +1,6 @@
 package com.blitz.app.local
 
-import com.blitz.app.data.local.BlitzDao
-import com.blitz.app.data.local.ConversationEntity
-import com.blitz.app.data.local.HandledCommandEntity
 import com.blitz.app.data.local.LocalScheduleEntity
-import com.blitz.app.data.local.MessageEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -16,13 +12,12 @@ import java.time.ZonedDateTime
 
 class LocalScheduleRepositoryTest {
     private val zone = ZoneId.of("UTC")
-    private var now = ZonedDateTime.of(LocalDate.of(2026, 12, 18), LocalTime.of(10, 0), zone)
-    private val clock = object : LocalClock {
-        override fun now() = now
-        override fun zoneId() = zone
-    }
-    private val dao = FakeDao()
-    private val driver = FakeDriver()
+    private val clock = MutableLocalClock(
+        ZonedDateTime.of(LocalDate.of(2026, 12, 18), LocalTime.of(10, 0), zone)
+    )
+    private val dao = FakeScheduleDao()
+    private val driver = FakeScheduleDriver()
+    private val notifier = FakeNotifier()
     private var owner = "user-a"
     private var exactAllowed = true
     private var notificationsAllowed = true
@@ -30,8 +25,10 @@ class LocalScheduleRepositoryTest {
         override fun canScheduleExactAlarms() = exactAllowed
         override fun canPostNotifications() = notificationsAllowed
     }
-    private fun repository() =
-        LocalScheduleRepository(dao, driver, permissions, clock, ownerId = { owner })
+
+    private fun repository() = LocalScheduleRepository(
+        dao, driver, permissions, clock, ownerId = { owner }, notifier = notifier,
+    )
 
     private val tomorrow = LocalDate.of(2026, 12, 19).toEpochDay()
 
@@ -59,6 +56,7 @@ class LocalScheduleRepositoryTest {
     @Test
     fun `exact alarm denial uses inexact scheduling`() = kotlinx.coroutines.runBlocking {
         exactAllowed = false
+        driver.exact = false
         val result = repository().createAlarm(7, 0, tomorrow, "Wake", zone) as LocalActionResult.Scheduled
         assertTrue(!result.exact)
         assertTrue(result.description.contains("approximate"))
@@ -73,30 +71,32 @@ class LocalScheduleRepositoryTest {
     }
 
     @Test
-    fun `driver rejection marks schedule failed and reports failure`() = kotlinx.coroutines.runBlocking {
-        driver.accept = false
-        val result = repository().createAlarm(7, 0, tomorrow, "Wake", zone)
-        assertTrue(result is LocalActionResult.Failed)
-        assertEquals("failed", dao.schedules.values.first().status)
-    }
+    fun `driver rejection marks schedule failed and reports failure`() =
+        kotlinx.coroutines.runBlocking {
+            driver.accept = false
+            val result = repository().createAlarm(7, 0, tomorrow, "Wake", zone)
+            assertTrue(result is LocalActionResult.Failed)
+            assertEquals("failed", dao.schedules.values.first().status)
+        }
 
     @Test
-    fun `timer uses absolute time and survives process death`() = kotlinx.coroutines.runBlocking {
-        val repo = repository()
-        repo.createTimer(900_000L, "Focus") as LocalActionResult.Scheduled
-        val saved = dao.schedules.values.first()
-        assertEquals(saved.targetEpochMillis, now.toInstant().toEpochMilli() + 900_000L)
-        assertTrue(saved.exactScheduled)
+    fun `timer uses absolute time and survives process death`() =
+        kotlinx.coroutines.runBlocking {
+            val repo = repository()
+            repo.createTimer(900_000L, "Focus")
+            val saved = dao.schedules.values.first()
+            assertEquals(saved.targetEpochMillis, clock.current.toInstant().toEpochMilli() + 900_000L)
+            assertTrue(saved.exactScheduled)
 
-        // Simulate process death: new repository, same Room store.
-        now = now.plusMinutes(5)
-        val restored = repository()
-        val status = restored.timerStatus() as LocalActionResult.Status
-        assertTrue(status.description, status.description.contains("m "))
+            // Simulate process death: new repository, same Room store.
+            clock.current = clock.current.plusMinutes(5)
+            val restored = repository()
+            val status = restored.timerStatus() as LocalActionResult.Status
+            assertTrue(status.description, status.description.contains("m "))
 
-        restored.reconcile()
-        assertEquals(2, driver.scheduled.size) // original + re-arm
-    }
+            restored.reconcile()
+            assertEquals(2, driver.scheduled.size) // original + re-arm
+        }
 
     @Test
     fun `timer status reports the nearest timer and does not suppress firing`() =
@@ -106,8 +106,7 @@ class LocalScheduleRepositoryTest {
             repo.createTimer(300_000L, "Short")
             val status = repo.timerStatus() as LocalActionResult.Status
             assertTrue(status.description, status.description.contains("Short"))
-            // Expired timer must remain scheduled so the receiver still notifies.
-            now = now.plusMinutes(10)
+            clock.current = clock.current.plusMinutes(10)
             val expired = repo.timerStatus() as LocalActionResult.Status
             assertTrue(expired.description.contains("finished"))
             assertTrue(dao.schedules.values.all { it.status == "scheduled" })
@@ -127,12 +126,13 @@ class LocalScheduleRepositoryTest {
     }
 
     @Test
-    fun `reconcile fires expired schedules`() = kotlinx.coroutines.runBlocking {
+    fun `reconcile marks expired one-time schedules missed`() = kotlinx.coroutines.runBlocking {
         val repo = repository()
         repo.createAlarm(7, 0, tomorrow, "Old", zone)
-        now = now.plusDays(2)
+        clock.current = clock.current.plusDays(2)
         repo.reconcile()
-        assertEquals("fired", dao.schedules.values.first().status)
+        assertEquals("missed", dao.schedules.values.first().status)
+        assertEquals(1, notifier.shown.count { it.first == "BLITZ schedules missed" })
     }
 
     @Test
@@ -147,15 +147,16 @@ class LocalScheduleRepositoryTest {
         }
 
     @Test
-    fun `reconcile updates exactness after permission revocation`() = kotlinx.coroutines.runBlocking {
-        val repo = repository()
-        repo.createAlarm(7, 0, tomorrow, "Wake", zone)
-        assertTrue(dao.schedules.values.first().exactScheduled)
-        exactAllowed = false
-        driver.exact = false
-        repo.reconcile()
-        assertTrue(!dao.schedules.values.first().exactScheduled)
-    }
+    fun `reconcile updates exactness after permission revocation`() =
+        kotlinx.coroutines.runBlocking {
+            val repo = repository()
+            repo.createAlarm(7, 0, tomorrow, "Wake", zone)
+            assertTrue(dao.schedules.values.first().exactScheduled)
+            exactAllowed = false
+            driver.exact = false
+            repo.reconcile()
+            assertTrue(!dao.schedules.values.first().exactScheduled)
+        }
 
     @Test
     fun `cancel by clock time matches persisted schedule`() = kotlinx.coroutines.runBlocking {
@@ -170,7 +171,7 @@ class LocalScheduleRepositoryTest {
     fun `update target cancels old pending intent`() = kotlinx.coroutines.runBlocking {
         val repo = repository()
         val created = repo.createAlarm(7, 0, tomorrow, "Wake", zone) as LocalActionResult.Scheduled
-        val newTarget = now.toInstant().toEpochMilli() + 3_600_000L
+        val newTarget = clock.current.toInstant().toEpochMilli() + 3_600_000L
         repo.updateTarget(created.id, newTarget)
         assertEquals(1, driver.cancelled.size)
         assertEquals(newTarget, dao.schedules[created.id]?.targetEpochMillis)
@@ -204,58 +205,272 @@ class LocalScheduleRepositoryTest {
         assertTrue(repository().createTimer(-5L, "Negative") is LocalActionResult.Failed)
         assertTrue(dao.schedules.isEmpty())
     }
-}
 
-private class FakeDriver : ScheduleDriver {
-    val scheduled = mutableListOf<LocalScheduleEntity>()
-    val cancelled = mutableListOf<LocalScheduleEntity>()
-    var accept = true
-    var exact = true
-    override fun schedule(entity: LocalScheduleEntity): ScheduleOutcome =
-        if (accept) {
-            scheduled.add(entity)
-            ScheduleOutcome(true, exact = exact)
-        } else {
-            ScheduleOutcome(false, reason = "Android rejected the alarm request")
+    @Test
+    fun `recurring alarm stores structured recurrence and arms one occurrence`() =
+        kotlinx.coroutines.runBlocking {
+            val result = repository().createRecurringAlarm(
+                RecurrenceSpec.Daily, 6, 30, "Wake", zone,
+            )
+            assertTrue(result is LocalActionResult.Scheduled)
+            val entity = dao.schedules.values.single()
+            assertEquals("DAILY", entity.recurrenceKind)
+            assertEquals(6, entity.recurrenceHour)
+            assertEquals(30, entity.recurrenceMinute)
+            assertEquals(1, driver.scheduled.size)
+            // 06:30 has passed at 10:00, so the first occurrence is tomorrow.
+            assertTrue(entity.targetEpochMillis > clock.current.toInstant().toEpochMilli())
         }
-    override fun cancel(entity: LocalScheduleEntity) { cancelled.add(entity) }
-    override fun rescheduleAll(entities: List<LocalScheduleEntity>) = entities.forEach(::schedule)
-}
 
-private class FakeDao : BlitzDao {
-    val schedules = linkedMapOf<String, LocalScheduleEntity>()
-    var conversation: ConversationEntity? = null
-    override suspend fun messageById(id: String): MessageEntity? = null
-    override suspend fun messages(conversationId: String) = emptyList<MessageEntity>()
-    override suspend fun upsertMessages(messages: List<MessageEntity>) = Unit
-    override suspend fun conversations() = emptyList<ConversationEntity>()
-    override suspend fun conversation(id: String) = conversation?.takeIf { it.id == id }
-    override suspend fun upsertConversations(items: List<ConversationEntity>) = Unit
-    override suspend fun clearMessages(conversationId: String) = Unit
-    override suspend fun wasHandled(id: String) = null
-    override suspend fun markHandled(entity: HandledCommandEntity) = Unit
-    override suspend fun unmarkHandled(id: String) = Unit
-    override suspend fun activeLocalSchedules() = schedules.values.filter { it.status == "scheduled" }
-    override suspend fun activeLocalSchedulesForOwner(ownerId: String) =
-        schedules.values.filter { it.ownerId == ownerId && it.status == "scheduled" }
-    override suspend fun localSchedule(id: String) = schedules[id]
-    override suspend fun ownedLocalSchedule(id: String, ownerId: String) =
-        schedules[id]?.takeIf { it.ownerId == ownerId }
-    override suspend fun upsertLocalSchedule(schedule: LocalScheduleEntity) { schedules[schedule.id] = schedule }
-    override suspend fun setLocalScheduleStatus(id: String, status: String, now: Long) {
-        schedules[id]?.copy(status = status, updatedAtMillis = now)?.let { schedules[id] = it }
+    @Test
+    fun `weekly recurrence stores weekdays`() = kotlinx.coroutines.runBlocking {
+        repository().createRecurringReminder(
+            RecurrenceSpec.Weekly(
+                setOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.FRIDAY)
+            ),
+            17, 0, "Study", zone,
+        )
+        val entity = dao.schedules.values.single()
+        assertEquals("WEEKLY", entity.recurrenceKind)
+        assertEquals("1,5", entity.recurrenceWeekdays)
     }
-    override suspend fun setOwnedLocalScheduleStatus(
-        id: String,
-        status: String,
-        now: Long,
-        ownerId: String,
-    ) {
-        schedules[id]?.takeIf { it.ownerId == ownerId }
-            ?.copy(status = status, updatedAtMillis = now)?.let { schedules[id] = it }
+
+    @Test
+    fun `pause cancels and resume re-arms a future occurrence`() =
+        kotlinx.coroutines.runBlocking {
+            val repo = repository()
+            val created = repo.createAlarm(7, 0, tomorrow, "Wake", zone) as LocalActionResult.Scheduled
+            repo.pause(created.id)
+            assertEquals("paused", dao.schedules[created.id]?.status)
+            assertEquals(1, driver.cancelled.size)
+
+            repo.resume(created.id)
+            assertEquals("scheduled", dao.schedules[created.id]?.status)
+            assertEquals(2, driver.scheduled.size)
+        }
+
+    @Test
+    fun `resume of a past one-time schedule marks it missed`() =
+        kotlinx.coroutines.runBlocking {
+            val repo = repository()
+            val created = repo.createAlarm(7, 0, tomorrow, "Wake", zone) as LocalActionResult.Scheduled
+            repo.pause(created.id)
+            clock.current = clock.current.plusDays(2)
+            val result = repo.resume(created.id) as LocalActionResult.Status
+            assertTrue(result.description.contains("missed"))
+            assertEquals("missed", dao.schedules[created.id]?.status)
+        }
+
+    @Test
+    fun `resume of a past recurring schedule advances`() = kotlinx.coroutines.runBlocking {
+        val repo = repository()
+        val created = repo.createRecurringAlarm(RecurrenceSpec.Daily, 6, 30, "Wake", zone)
+            as LocalActionResult.Scheduled
+        repo.pause(created.id)
+        clock.current = clock.current.plusDays(3)
+        repo.resume(created.id)
+        val entity = dao.schedules[created.id]!!
+        assertEquals("scheduled", entity.status)
+        assertTrue(entity.targetEpochMillis > clock.current.toInstant().toEpochMilli())
     }
-    override suspend fun activeByType(type: String, ownerId: String) =
-        schedules.values.filter {
-            it.type == type && it.status == "scheduled" && it.ownerId == ownerId
+
+    @Test
+    fun `late one-time reminder within grace is delivered`() = kotlinx.coroutines.runBlocking {
+        val repo = repository()
+        repo.createReminder(11, 0, tomorrow, "Medication", zone)
+        clock.current = clock.current.plusDays(1).withHour(11).withMinute(10)
+        repo.reconcile()
+        assertEquals("delivered", dao.schedules.values.first().status)
+        assertTrue(notifier.shown.any { it.first == "Medication" })
+    }
+
+    @Test
+    fun `late one-time reminder beyond grace is missed`() = kotlinx.coroutines.runBlocking {
+        val repo = repository()
+        repo.createReminder(11, 0, tomorrow, "Medication", zone)
+        clock.current = clock.current.plusDays(1).withHour(12).withMinute(0)
+        repo.reconcile()
+        assertEquals("missed", dao.schedules.values.first().status)
+        assertTrue(notifier.shown.none { it.first == "Medication" })
+    }
+
+    @Test
+    fun `missed recurring advances once and counts occurrences`() =
+        kotlinx.coroutines.runBlocking {
+            val repo = repository()
+            repo.createRecurringAlarm(RecurrenceSpec.Daily, 6, 30, "Wake", zone)
+            clock.current = clock.current.plusDays(3)
+            repo.reconcile()
+            val entity = dao.schedules.values.first()
+            assertEquals("scheduled", entity.status)
+            assertEquals(3, entity.missedCount)
+            assertEquals("missed", entity.lastOutcome)
+            assertTrue(entity.targetEpochMillis > clock.current.toInstant().toEpochMilli())
+            assertEquals(1, notifier.shown.count { it.first == "BLITZ schedules missed" })
+        }
+
+    @Test
+    fun `reconcile disarms other owners without changing their data`() =
+        kotlinx.coroutines.runBlocking {
+            val foreign = LocalScheduleEntity(
+                id = "foreign",
+                type = "ALARM",
+                label = "Private",
+                targetEpochMillis = clock.current.toInstant().toEpochMilli() + 60_000,
+                timezoneId = zone.id,
+                ownerId = "user-b",
+            )
+            dao.seed(foreign)
+            owner = "user-a"
+            repository().reconcile()
+            assertTrue(driver.cancelled.any { it.id == "foreign" })
+            assertTrue(notifier.cancelled.contains("foreign".hashCode()))
+            assertEquals("scheduled", dao.schedules["foreign"]?.status)
+            assertEquals("user-b", dao.schedules["foreign"]?.ownerId)
+            assertTrue(driver.scheduled.none { it.id == "foreign" })
+        }
+
+    @Test
+    fun `legacy local bucket is not exposed to a signed-in account`() =
+        kotlinx.coroutines.runBlocking {
+            val legacy = LocalScheduleEntity(
+                id = "legacy",
+                type = "REMINDER",
+                label = "Old reminder",
+                targetEpochMillis = clock.current.toInstant().toEpochMilli() + 60_000,
+                timezoneId = zone.id,
+                ownerId = "local",
+            )
+            dao.seed(legacy)
+            owner = "user-a"
+            val repo = repository()
+            assertTrue(repo.visibleForOwner().isEmpty())
+            repo.reconcile()
+            assertTrue(driver.cancelled.any { it.id == "legacy" })
+            assertEquals("scheduled", dao.schedules["legacy"]?.status)
+            assertEquals("local", dao.schedules["legacy"]?.ownerId)
+        }
+
+    @Test
+    fun `reconcile is idempotent`() = kotlinx.coroutines.runBlocking {
+        val repo = repository()
+        repo.createAlarm(7, 0, tomorrow, "Wake", zone)
+        val target = dao.schedules.values.single().targetEpochMillis
+        repo.reconcile()
+        repo.reconcile()
+        assertEquals(1, dao.schedules.size)
+        assertEquals(target, dao.schedules.values.single().targetEpochMillis)
+        assertEquals("scheduled", dao.schedules.values.single().status)
+    }
+
+    @Test
+    fun `failed recurring re-arm is recoverable with retry`() = kotlinx.coroutines.runBlocking {
+        val repo = repository()
+        val created = repo.createRecurringAlarm(RecurrenceSpec.Daily, 6, 30, "Wake", zone)
+            as LocalActionResult.Scheduled
+        val handler = OccurrenceHandler(dao, driver, notifier, permissions, clock, { owner })
+        driver.accept = false
+        val failed = handler.onAlarmFired(created.id, dao.schedules[created.id]!!.targetEpochMillis)
+        assertTrue(failed is OccurrenceOutcome.Failed)
+        assertEquals("failed", dao.schedules[created.id]?.status)
+
+        driver.accept = true
+        val retried = repo.retry(created.id)
+        assertTrue(retried is LocalActionResult.Scheduled)
+        assertEquals("scheduled", dao.schedules[created.id]?.status)
+    }
+
+    @Test
+    fun `retry of a past one-time schedule marks it missed`() = kotlinx.coroutines.runBlocking {
+        dao.seed(
+            LocalScheduleEntity(
+                id = "old",
+                type = "ALARM",
+                label = "Old",
+                targetEpochMillis = clock.current.minusHours(1).toInstant().toEpochMilli(),
+                timezoneId = zone.id,
+                status = "failed",
+                ownerId = "user-a",
+            )
+        )
+        val result = repository().retry("old") as LocalActionResult.Status
+        assertTrue(result.description.contains("missed"))
+        assertEquals("missed", dao.schedules["old"]?.status)
+    }
+
+    @Test
+    fun `repeated reconcile does not double count missed occurrences`() =
+        kotlinx.coroutines.runBlocking {
+            val repo = repository()
+            repo.createRecurringAlarm(RecurrenceSpec.Daily, 6, 30, "Wake", zone)
+            clock.current = clock.current.plusDays(3)
+            repo.reconcile()
+            val first = dao.schedules.values.single().missedCount
+            assertEquals(3, first)
+            repo.reconcile()
+            assertEquals(first, dao.schedules.values.single().missedCount)
+        }
+
+    @Test
+    fun `reminder grace boundary is inclusive at thirty minutes`() =
+        kotlinx.coroutines.runBlocking {
+            val repo = repository()
+            repo.createReminder(11, 0, tomorrow, "Medication", zone)
+            clock.current = clock.current.plusDays(1).withHour(11).withMinute(30)
+            repo.reconcile()
+            assertEquals("delivered", dao.schedules.values.single().status)
+        }
+
+    @Test
+    fun `reminder one second past grace is missed`() = kotlinx.coroutines.runBlocking {
+        val repo = repository()
+        repo.createReminder(11, 0, tomorrow, "Medication", zone)
+        clock.current = clock.current.plusDays(1).withHour(11).withMinute(30).plusSeconds(1)
+        repo.reconcile()
+        assertEquals("missed", dao.schedules.values.single().status)
+    }
+
+    @Test
+    fun `blocked reminder is distinguishable from a missed occurrence`() =
+        kotlinx.coroutines.runBlocking {
+            notifier.accept = false
+            val repo = repository()
+            repo.createReminder(11, 0, tomorrow, "Medication", zone)
+            clock.current = clock.current.plusDays(1).withHour(11).withMinute(10)
+            repo.reconcile()
+            val reminder = dao.schedules.values.single()
+            assertEquals("missed", reminder.status)
+            assertEquals("blocked", reminder.lastOutcome)
+
+            dao.seed(
+                LocalScheduleEntity(
+                    id = "old-alarm",
+                    type = "ALARM",
+                    label = "Old",
+                    targetEpochMillis = clock.current.minusHours(2).toInstant().toEpochMilli(),
+                    timezoneId = zone.id,
+                    ownerId = "user-a",
+                )
+            )
+            repo.reconcile()
+            val alarm = dao.schedules["old-alarm"]!!
+            assertEquals("missed", alarm.status)
+            assertEquals("missed", alarm.lastOutcome)
+        }
+
+    @Test
+    fun `many missed recurring occurrences produce one aggregate notification`() =
+        kotlinx.coroutines.runBlocking {
+            val repo = repository()
+            repo.createRecurringAlarm(RecurrenceSpec.Daily, 6, 30, "A", zone)
+            repo.createRecurringAlarm(RecurrenceSpec.Daily, 7, 30, "B", zone)
+            repo.createRecurringAlarm(RecurrenceSpec.Daily, 8, 30, "C", zone)
+            clock.current = clock.current.plusDays(2)
+            repo.reconcile()
+            assertEquals(1, notifier.shown.count { it.first == "BLITZ schedules missed" })
+
+            // Nothing new missed: no second summary.
+            repo.reconcile()
+            assertEquals(1, notifier.shown.count { it.first == "BLITZ schedules missed" })
         }
 }
