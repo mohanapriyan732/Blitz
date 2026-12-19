@@ -44,6 +44,7 @@ class Settings:
 
     # Request guardrails.
     rate_limit_per_minute: int = 120
+    rate_limit_backend: str = "memory"
     max_request_body_bytes: int = 1_048_576
 
     # AI providers (server-only keys). Order is the fallback order.
@@ -105,6 +106,10 @@ class Settings:
     integration_token_key: str = ""
     integration_oauth_state_ttl_seconds: int = 600
 
+    # Privacy lifecycle (M16).
+    supabase_service_role_key: str = ""
+    privacy_export_max_rows: int = 1_000
+
     # Workflow execution (M4B).
     workflow_lease_seconds: int = 900
     workflow_recovery_limit: int = 5
@@ -155,6 +160,7 @@ def get_settings() -> Settings:
         db_statement_cache_size=_int_env("DB_STATEMENT_CACHE_SIZE", 0),
         db_retry_seconds=_float_env("DB_RETRY_SECONDS", 5.0),
         rate_limit_per_minute=_int_env("RATE_LIMIT_PER_MINUTE", 120),
+        rate_limit_backend=os.getenv("RATE_LIMIT_BACKEND", "memory"),
         max_request_body_bytes=_int_env("MAX_REQUEST_BODY_BYTES", 1_048_576),
         llm_provider_order=_csv_env("LLM_PROVIDER_ORDER", "gemini,groq"),
         gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
@@ -203,6 +209,8 @@ def get_settings() -> Settings:
         google_oauth_redirect_uri=os.getenv("GOOGLE_OAUTH_REDIRECT_URI", ""),
         integration_token_key=os.getenv("INTEGRATION_TOKEN_KEY", ""),
         integration_oauth_state_ttl_seconds=_int_env("INTEGRATION_OAUTH_STATE_TTL_SECONDS", 600),
+        supabase_service_role_key=os.getenv("SUPABASE_SERVICE_ROLE_KEY", ""),
+        privacy_export_max_rows=_int_env("PRIVACY_EXPORT_MAX_ROWS", 1_000),
         workflow_lease_seconds=_int_env("WORKFLOW_LEASE_SECONDS", 900),
         workflow_recovery_limit=_int_env("WORKFLOW_RECOVERY_LIMIT", 5),
         workflow_max_attempts=_int_env("WORKFLOW_MAX_ATTEMPTS", 3),

@@ -1,6 +1,7 @@
 """Typed cross-service contracts used by the API."""
 
 from app.contracts.api import (
+    AccountDeleteRequest,
     AgentRunCreate,
     AgentRunResponse,
     AgentRunResume,
@@ -88,6 +89,7 @@ from app.contracts.api import (
 )
 
 __all__ = [
+    "AccountDeleteRequest",
     "AgentRunCreate",
     "AgentRunResponse",
     "AgentRunResume",

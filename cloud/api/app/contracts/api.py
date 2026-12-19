@@ -783,6 +783,12 @@ class ProjectTickResponse(ContractModel):
     transitions: int = 0
 
 
+class AccountDeleteRequest(ContractModel):
+    """Destructive self-service deletion requires an explicit literal."""
+
+    confirm: Literal["DELETE"]
+
+
 class DeviceCommandCreate(ContractModel):
     device_id: uuid.UUID
     tool_id: str = Field(min_length=1, max_length=100)
@@ -836,3 +842,10 @@ class OpsMetricsResponse(ContractModel):
     failed_workflows: int
     pending_notifications: int
     pending_device_commands: int
+    queued_push_deliveries: int = 0
+    failed_push_deliveries: int = 0
+    agent_runs_active: int = 0
+    projects_active: int = 0
+    pending_approvals: int = 0
+    proactive_pending: int = 0
+    provider_failures_24h: int = 0

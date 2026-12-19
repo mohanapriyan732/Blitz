@@ -310,7 +310,16 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M16** (pending review) - security, privacy and production hardening.
+Next: **M17** (pending review) - Windows desktop application.
+
+M16 outcome: security/privacy/production hardening - PostgreSQL-backed
+multi-instance rate limiter, extended ops metrics (push backlog, agents,
+projects, approvals, proactive, provider failures), bounded owner-scoped data
+export, explicit account-deletion lifecycle with integration credential removal
+and server-only Auth admin deletion, migration-order guard, RLS coverage for the
+new tables and privacy documentation. Verified by the full backend and Android
+regression suites; real Supabase admin deletion and Google revocation remain
+pending credentials.
 
 M15 outcome: advanced voice on the local stack - explicit push-to-talk state
 machine with barge-in/interrupt/cancel, streaming sentence-chunked TTS over SSE,

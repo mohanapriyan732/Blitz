@@ -12,6 +12,7 @@ from app.db import Database
 from app.errors import ApiError, ErrorCode
 from app.integrations.service import IntegrationService
 from app.planning.service import PlanningService
+from app.privacy.service import PrivacyService
 from app.proactive.service import ProactiveService
 from app.projects.service import ProjectService
 from app.services.memory import MemoryService
@@ -103,6 +104,16 @@ def get_project_service(request: Request) -> ProjectService:
 
 
 ProjectServiceDep = Annotated[ProjectService, Depends(get_project_service)]
+
+
+def get_privacy_service(request: Request) -> PrivacyService:
+    service = getattr(request.app.state, "privacy_service", None)
+    if service is None:
+        raise ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "Privacy service is not configured.")
+    return service
+
+
+PrivacyServiceDep = Annotated[PrivacyService, Depends(get_privacy_service)]
 
 
 def get_tool_registry(request: Request) -> ToolRegistry:

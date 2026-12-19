@@ -193,6 +193,13 @@ async def test_ops_and_retention_signed(api_client_factory, api_settings):
             "failed_workflows",
             "pending_notifications",
             "pending_device_commands",
+            "queued_push_deliveries",
+            "failed_push_deliveries",
+            "agent_runs_active",
+            "projects_active",
+            "pending_approvals",
+            "proactive_pending",
+            "provider_failures_24h",
         }
         retention = await api.post(
             "/internal/retention/run",

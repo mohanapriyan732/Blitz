@@ -357,6 +357,15 @@ project: it synchronizes agent-backed tasks, promotes or blocks tasks by
 dependency, enforces approval gates, and starts at most one eligible agent task.
 Projects are never auto-completed; `verify` is an explicit user act.
 
+### Privacy lifecycle (M16)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/privacy/export` | Bounded JSON export of the caller's data (no tokens or credentials). |
+| DELETE | `/v1/privacy/account` | Body `{"confirm": "DELETE"}`. Revokes integrations, deletes the auth user (cascades all app data). `204`; `503` if not configured. |
+
+Details, retention and deletion semantics: `docs/privacy.md`.
+
 ### Tools (M4A)
 
 | Method | Path | Description |

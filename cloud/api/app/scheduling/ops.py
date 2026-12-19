@@ -15,6 +15,13 @@ class OpsMetrics:
     failed_workflows: int
     pending_notifications: int
     pending_device_commands: int
+    queued_push_deliveries: int = 0
+    failed_push_deliveries: int = 0
+    agent_runs_active: int = 0
+    projects_active: int = 0
+    pending_approvals: int = 0
+    proactive_pending: int = 0
+    provider_failures_24h: int = 0
 
 
 class OpsService:
@@ -58,6 +65,29 @@ class OpsService:
             pending_commands = await conn.fetchval(
                 "select count(*) from public.device_commands where status in ('pending', 'claimed')"
             )
+            queued_push = await conn.fetchval(
+                "select count(*) from public.notification_deliveries "
+                "where status in ('queued', 'retrying')"
+            )
+            failed_push = await conn.fetchval(
+                "select count(*) from public.notification_deliveries where status = 'failed'"
+            )
+            agent_runs_active = await conn.fetchval(
+                "select count(*) from public.agent_runs where status in ('queued', 'running')"
+            )
+            projects_active = await conn.fetchval(
+                "select count(*) from public.projects where status = 'active'"
+            )
+            pending_approvals = await conn.fetchval(
+                "select count(*) from public.approval_requests where status = 'pending'"
+            )
+            proactive_pending = await conn.fetchval(
+                "select count(*) from public.proactive_suggestions where status = 'pending'"
+            )
+            provider_failures = await conn.fetchval(
+                "select count(*) from public.provider_usage "
+                "where status <> 'succeeded' and created_at >= now() - interval '24 hours'"
+            )
         return OpsMetrics(
             due_schedules=due,
             pending_occurrences=pending_occ,
@@ -67,4 +97,11 @@ class OpsService:
             failed_workflows=failed,
             pending_notifications=pending_notifications,
             pending_device_commands=pending_commands,
+            queued_push_deliveries=queued_push,
+            failed_push_deliveries=failed_push,
+            agent_runs_active=agent_runs_active,
+            projects_active=projects_active,
+            pending_approvals=pending_approvals,
+            proactive_pending=proactive_pending,
+            provider_failures_24h=provider_failures,
         )

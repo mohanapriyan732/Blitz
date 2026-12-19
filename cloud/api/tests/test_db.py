@@ -59,3 +59,16 @@ async def test_missing_database_url_is_unavailable():
         async with database.connection():
             pass
     await database.close()
+
+
+def test_migration_files_are_ordered_and_unique():
+    """Forward-only migrations must apply deterministically (sorted names)."""
+    from pathlib import Path
+
+    migrations = Path(__file__).resolve().parents[3] / "supabase" / "migrations"
+    names = sorted(path.name for path in migrations.glob("*.sql"))
+    assert names, "no migrations found"
+    prefixes = [name.split("_", 1)[0] for name in names]
+    assert len(prefixes) == len(set(prefixes)), "duplicate migration timestamps"
+    assert prefixes == sorted(prefixes)
+    assert all(len(prefix) == 14 and prefix.isdigit() for prefix in prefixes)

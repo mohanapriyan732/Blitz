@@ -309,6 +309,12 @@ Access to production logs is limited to operators.
   agent runs (never arbitrary tools). Project completion requires an explicit
   user verification with written criteria and a note; the system never claims
   completion on its own.
+- M16 hardening: rate limits can be PostgreSQL-backed (atomic upsert, correct
+  across instances); export and account deletion are JWT-scoped; the export
+  selects explicit safe columns (no tokens); account deletion requires the
+  literal `DELETE`, removes integration credentials and delegates auth-user
+  deletion to the server-only Supabase admin API. Privacy lifecycle and
+  retention are documented in `docs/privacy.md`.
 - A registration token belongs to one device row; token rotation detaches it
   from stale rows so another account cannot receive the push.
 - Push acceptance is never treated as user read; `notifications.read_at` only

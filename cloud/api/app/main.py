@@ -24,9 +24,15 @@ from app.integrations.service import IntegrationService
 from app.llm import ProviderRouter, build_provider_router
 from app.middleware import register_middlewares
 from app.planning.service import PlanningService
+from app.privacy.account import AccountDeletionGateway
+from app.privacy.service import PrivacyService
 from app.proactive.service import ProactiveService
 from app.projects.service import ProjectService
-from app.rate_limit import InMemoryFixedWindowRateLimiter, RateLimiter
+from app.rate_limit import (
+    InMemoryFixedWindowRateLimiter,
+    PostgresFixedWindowRateLimiter,
+    RateLimiter,
+)
 from app.routers import (
     agent_runs,
     approvals,
@@ -42,6 +48,7 @@ from app.routers import (
     messages,
     notifications,
     plans,
+    privacy,
     proactive,
     projects,
     system,
@@ -79,6 +86,7 @@ def create_app(
     fcm_transport: FcmTransport | None = None,
     integration_provider: OAuthProvider | None = None,
     integration_cipher: TokenCipher | None = None,
+    account_deleter: AccountDeletionGateway | None = None,
 ) -> FastAPI:
     """Application factory.
 
@@ -98,8 +106,12 @@ def create_app(
         app.state.settings = resolved
         db = database or Database.from_settings(resolved)
         app.state.database = db
-        app.state.rate_limiter = rate_limiter or InMemoryFixedWindowRateLimiter(
-            resolved.rate_limit_per_minute if resolved else DEFAULT_RATE_LIMIT
+        app.state.rate_limiter = rate_limiter or (
+            PostgresFixedWindowRateLimiter(db, resolved.rate_limit_per_minute)
+            if resolved is not None and resolved.rate_limit_backend == "postgres"
+            else InMemoryFixedWindowRateLimiter(
+                resolved.rate_limit_per_minute if resolved else DEFAULT_RATE_LIMIT
+            )
         )
         app.state.max_request_body_bytes = (
             resolved.max_request_body_bytes if resolved else DEFAULT_MAX_BODY_BYTES
@@ -188,6 +200,15 @@ def create_app(
             else None
         )
         app.state.integration_service = integration_service
+        app.state.privacy_service = (
+            PrivacyService(
+                db=db,
+                settings=resolved,
+                account_deleter=account_deleter,
+            )
+            if resolved is not None
+            else None
+        )
         app.state.device_command_service = (
             DeviceCommandService(db=db, settings=resolved) if resolved is not None else None
         )
@@ -252,6 +273,8 @@ def create_app(
                 await push_transport.aclose()
             if integration_service is not None:
                 await integration_service.aclose()
+            if app.state.privacy_service is not None:
+                await app.state.privacy_service.aclose()
 
     app = FastAPI(
         title="BLITZ API",
@@ -286,6 +309,7 @@ def create_app(
     app.include_router(proactive.router)
     app.include_router(agent_runs.router)
     app.include_router(projects.router)
+    app.include_router(privacy.router)
     app.include_router(device_commands.router)
     return app
 
