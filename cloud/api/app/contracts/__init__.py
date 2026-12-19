@@ -1,6 +1,11 @@
 """Typed cross-service contracts used by the API."""
 
 from app.contracts.api import (
+    AgentRunCreate,
+    AgentRunResponse,
+    AgentRunResume,
+    AgentStepResponse,
+    AgentTickResponse,
     ApprovalResponse,
     AutomationCreate,
     AutomationResponse,
@@ -70,6 +75,11 @@ from app.contracts.api import (
 )
 
 __all__ = [
+    "AgentRunCreate",
+    "AgentRunResponse",
+    "AgentRunResume",
+    "AgentStepResponse",
+    "AgentTickResponse",
     "ApprovalResponse",
     "AutomationCreate",
     "AutomationResponse",

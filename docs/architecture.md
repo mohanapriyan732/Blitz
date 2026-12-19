@@ -321,6 +321,23 @@ Suggestions are informational only. They never send email, cancel events or
 change consequential state; the user decides what to do next. Generation
 failures (including calendar provider errors) are isolated per source/user.
 
+### 5.9 Multi-agent orchestration (M13)
+
+```
+Android/API -> POST /v1/agents/runs -> agent_runs (graph, checkpoint, budget)
+Edge tick -> signed /internal/agents/tick
+  -> claim one run (fenced lease)
+  -> one LLM call for the next role (planning/research/analysis/verification)
+  -> validate typed output (no graph control)
+  -> allowlisted read-only tool calls via ToolGateway
+  -> persist agent_step + checkpoint, release lease
+  -> repeat ticks until completed / waiting_user / failed / cancelled
+```
+
+Agents cannot execute tools directly, add agents or change the graph. External
+actions that need approval stay in the durable workflow path. A run survives
+process restarts because the checkpoint is in PostgreSQL.
+
 ### 5.4 Conversation engine (M3)
 
 The implemented path is a typed service pipeline, not yet a multi-agent graph:

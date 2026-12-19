@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header
 
 from app.contracts import (
+    AgentTickResponse,
     DispatchResponse,
     OpsMetricsResponse,
     ProactiveTickResponse,
@@ -17,6 +18,7 @@ from app.contracts import (
     WorkerTickResponse,
 )
 from app.deps import (
+    AgentOrchestratorDep,
     OpsDep,
     ProactiveServiceDep,
     PushServiceDep,
@@ -82,6 +84,15 @@ async def push_tick(push: PushServiceDep) -> PushTickResponse:
 async def proactive_tick(proactive: ProactiveServiceDep) -> ProactiveTickResponse:
     """Generate bounded, grounded suggestions for users whose run is stale."""
     return await proactive.tick()
+
+
+@router.post(
+    "/agents/tick",
+    response_model=AgentTickResponse,
+)
+async def agents_tick(orchestrator: AgentOrchestratorDep) -> AgentTickResponse:
+    """Advance bounded agent runs by one durable step each."""
+    return await orchestrator.tick()
 
 
 @router.get(

@@ -616,6 +616,52 @@ class ProactiveTickResponse(ContractModel):
     notified: int = 0
 
 
+# ---------------------------------------------------------------------------
+# Multi-agent orchestration (M13)
+# ---------------------------------------------------------------------------
+
+
+class AgentRunCreate(ContractModel):
+    request: str = Field(min_length=3, max_length=4_000)
+
+
+class AgentRunResume(ContractModel):
+    answer: str = Field(min_length=1, max_length=1_000)
+
+
+class AgentStepResponse(ContractModel):
+    sequence: int
+    role: str
+    status: str
+    summary: str = ""
+    output_tokens: int = 0
+    latency_ms: int | None = None
+    error: str | None = None
+    created_at: datetime
+
+
+class AgentRunResponse(ContractModel):
+    id: uuid.UUID
+    status: str
+    request: str
+    result: dict[str, Any] | None = None
+    error: str | None = None
+    calls_used: int = 0
+    max_calls: int = 4
+    output_tokens_used: int = 0
+    steps: list[AgentStepResponse] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+    finished_at: datetime | None = None
+
+
+class AgentTickResponse(ContractModel):
+    claimed: int = 0
+    advanced: int = 0
+    completed: int = 0
+    failed: int = 0
+
+
 class DeviceCommandCreate(ContractModel):
     device_id: uuid.UUID
     tool_id: str = Field(min_length=1, max_length=100)

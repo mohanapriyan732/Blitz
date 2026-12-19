@@ -4,6 +4,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Query, Request
 
+from app.agents.orchestrator import AgentOrchestrator
 from app.auth import AuthenticatedUser, get_current_user
 from app.config import Settings, get_settings
 from app.contracts.api import PaginationParams
@@ -81,6 +82,16 @@ def get_proactive_service(request: Request) -> ProactiveService:
 
 
 ProactiveServiceDep = Annotated[ProactiveService, Depends(get_proactive_service)]
+
+
+def get_agent_orchestrator(request: Request) -> AgentOrchestrator:
+    service = getattr(request.app.state, "agent_orchestrator", None)
+    if service is None:
+        raise ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "Agent orchestration is not configured.")
+    return service
+
+
+AgentOrchestratorDep = Annotated[AgentOrchestrator, Depends(get_agent_orchestrator)]
 
 
 def get_tool_registry(request: Request) -> ToolRegistry:

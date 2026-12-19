@@ -299,6 +299,11 @@ Access to production logs is limited to operators.
   purchase. Each carries an auditable reason, is deduplicated and respects
   master/category switches, quiet hours and a daily cap. A user can disable
   them entirely; a stored suggestion cannot become an instruction.
+- Multi-agent runs: the agent graph is server-controlled and fixed; agents
+  cannot delegate to themselves or add agents. Tool proposals are allowlisted
+  per role and execute only through the ToolGateway (permission, audit, rate
+  limit); non-read-only actions are refused and must use the workflow approval
+  path. Agent output is validated structured data, never authorization.
 - A registration token belongs to one device row; token rotation detaches it
   from stale rows so another account cannot receive the push.
 - Push acceptance is never treated as user read; `notifications.read_at` only

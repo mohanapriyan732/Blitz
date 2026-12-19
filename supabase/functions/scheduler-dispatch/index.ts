@@ -30,6 +30,7 @@ interface DispatchSummary {
   push_sent: number;
   push_retrying: number;
   proactive_suggestions: number;
+  agent_steps: number;
 }
 
 Deno.serve(async (_request: Request): Promise<Response> => {
@@ -48,6 +49,7 @@ Deno.serve(async (_request: Request): Promise<Response> => {
     push_sent: 0,
     push_retrying: 0,
     proactive_suggestions: 0,
+    agent_steps: 0,
   };
 
   const deadline = Date.now() + MAX_TOTAL_SECONDS * 1000;
@@ -127,6 +129,24 @@ Deno.serve(async (_request: Request): Promise<Response> => {
       if (proactiveResponse.ok) {
         const proactiveBody = await proactiveResponse.json();
         summary.proactive_suggestions = proactiveBody.suggestions ?? 0;
+      } else {
+        summary.failed += 1;
+      }
+    }
+
+    // Durable multi-agent runs advance at most one bounded step each.
+    if (remainingMs() > 0) {
+      const agentsPath = "/internal/agents/tick";
+      const agentsHeaders = await signDispatch(SECRET, agentsPath, {}, newNonce());
+      const agentsResponse = await fetch(`${API_URL}${agentsPath}`, {
+        method: "POST",
+        headers: agentsHeaders,
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(Math.min(30_000, remainingMs())),
+      });
+      if (agentsResponse.ok) {
+        const agentsBody = await agentsResponse.json();
+        summary.agent_steps = agentsBody.advanced ?? 0;
       } else {
         summary.failed += 1;
       }

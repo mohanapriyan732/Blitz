@@ -320,6 +320,23 @@ the signed `/internal/proactive/tick` (driven by the scheduler Edge Function),
 bounded per tick; pushes respect the `proactive_suggestion` notification
 category, quiet hours and the daily cap.
 
+### Multi-agent runs (M13)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/v1/agents/runs` | Create a durable bounded run. Body `{"request": "..."}`. `201`. |
+| GET | `/v1/agents/runs` | The caller's runs, paginated. |
+| GET | `/v1/agents/runs/{run_id}` | One owned run with its steps. |
+| POST | `/v1/agents/runs/{run_id}/cancel` | Cancel a queued/running/waiting run. |
+| POST | `/v1/agents/runs/{run_id}/resume` | Answer a waiting agent. Body `{"answer": "..."}`; the next tick continues. |
+
+Runs are advanced by the signed `/internal/agents/tick` (one bounded LLM call per
+run per tick, fenced lease, checkpoint persisted after every step). Agents have
+explicit roles and read-only tool allowlists; proposed tool calls execute only
+through the tool gateway, and non-read-only actions are refused in favour of the
+workflow approval path. The graph is server-controlled, so agent output can
+never add agents or loop delegation.
+
 ### Tools (M4A)
 
 | Method | Path | Description |

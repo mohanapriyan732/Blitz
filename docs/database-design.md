@@ -603,8 +603,18 @@ null`) and are never an execution record. Quiet hours are evaluated in the
 profile timezone; a notification is only created when preferences, quiet hours
 and the daily cap allow it. Dismissal is user-scoped.
 
+#### `agent_runs` / `agent_steps` (M13)
+
+| Table | Purpose | Key constraints |
+|---|---|---|
+| `agent_runs` | Durable bounded agent graph with checkpoint, budget and fenced lease | `UQ (id, user_id)`, status CHECK, calls/tokens bounds, owner-only RLS select, service writes |
+| `agent_steps` | One LLM call per step with typed output and tool results | `UQ (run_id, sequence)`, composite owner FK to `agent_runs`, role/status CHECK, owner-only RLS select |
+
+The graph is stored server-side; agent output cannot modify it. Tool results record only allowlisted, gateway-mediated calls. A `sent`/`succeeded` step is not proof that a tool action happened outside the gateway audit trail.
+
 #### `provider_usage`
 | Column | Type | Notes |
+|---|---|---|
 |---|---|---|
 | `id` | uuid PK | |
 | `user_id` | uuid NULL FK auth.users | NULL for system tasks |

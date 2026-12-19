@@ -86,6 +86,14 @@ class Settings:
     proactive_max_per_run: int = 10
     proactive_calendar_horizon_days: int = 7
 
+    # Multi-agent orchestration (M13).
+    agent_batch_size: int = 5
+    agent_max_calls: int = 6
+    agent_step_max_tokens: int = 600
+    agent_max_output_tokens: int = 2_400
+    agent_lease_seconds: int = 120
+    agent_memory_limit: int = 3
+
     # Google Calendar / Gmail integration (M10). Server-only.
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
@@ -178,6 +186,12 @@ def get_settings() -> Settings:
         proactive_min_interval_minutes=_int_env("PROACTIVE_MIN_INTERVAL_MINUTES", 15),
         proactive_max_per_run=_int_env("PROACTIVE_MAX_PER_RUN", 10),
         proactive_calendar_horizon_days=_int_env("PROACTIVE_CALENDAR_HORIZON_DAYS", 7),
+        agent_batch_size=_int_env("AGENT_BATCH_SIZE", 5),
+        agent_max_calls=_int_env("AGENT_MAX_CALLS", 4),
+        agent_step_max_tokens=_int_env("AGENT_STEP_MAX_TOKENS", 600),
+        agent_max_output_tokens=_int_env("AGENT_MAX_OUTPUT_TOKENS", 2_400),
+        agent_lease_seconds=_int_env("AGENT_LEASE_SECONDS", 120),
+        agent_memory_limit=_int_env("AGENT_MEMORY_LIMIT", 3),
         google_oauth_client_id=os.getenv("GOOGLE_OAUTH_CLIENT_ID", ""),
         google_oauth_client_secret=os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", ""),
         google_oauth_redirect_uri=os.getenv("GOOGLE_OAUTH_REDIRECT_URI", ""),

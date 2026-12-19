@@ -14,6 +14,7 @@ from fastapi import FastAPI
 
 from app import APP_VERSION
 from app.agents import Chief
+from app.agents.orchestrator import AgentOrchestrator
 from app.config import Settings, get_settings
 from app.db import Database
 from app.errors import register_exception_handlers
@@ -26,6 +27,7 @@ from app.planning.service import PlanningService
 from app.proactive.service import ProactiveService
 from app.rate_limit import InMemoryFixedWindowRateLimiter, RateLimiter
 from app.routers import (
+    agent_runs,
     approvals,
     automations,
     chat,
@@ -192,6 +194,21 @@ def create_app(
             if resolved is not None
             else None
         )
+        app.state.agent_orchestrator = (
+            AgentOrchestrator(
+                db=db,
+                router=provider_router,
+                registry=registry,
+                gateway=tool_gateway,
+                memory=memory_service,
+                settings=resolved,
+            )
+            if resolved is not None
+            and provider_router is not None
+            and tool_gateway is not None
+            and memory_service is not None
+            else None
+        )
         app.state.scheduler = (
             SchedulerService(db=db, settings=resolved, notifier=notification_service)
             if resolved is not None and notification_service is not None
@@ -256,6 +273,7 @@ def create_app(
     app.include_router(notifications.router)
     app.include_router(plans.router)
     app.include_router(proactive.router)
+    app.include_router(agent_runs.router)
     app.include_router(device_commands.router)
     return app
 

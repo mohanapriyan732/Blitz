@@ -310,7 +310,16 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M13** (pending review) - multi-agent orchestration.
+Next: **M14** (pending review) - long-running autonomous projects.
+
+M13 outcome: durable multi-agent orchestration - fixed server-controlled
+planning/research/analysis/verification graph, typed agent outputs, per-role
+read-only tool allowlists executed only through the tool gateway, fenced leases,
+checkpoints that survive restarts, bounded calls/tokens, clarification and
+resume, cancellation, conflict escalation and owner-scoped APIs. Verified with
+real-PostgreSQL backend tests (malicious output, delegation loops, concurrency,
+budgets, tool refusal) and Android JVM regression tests; no real provider call
+is required for the deterministic suite.
 
 M12 outcome: proactive intelligence grounded in durable data - approvals,
 workflow attention, goal/project follow-ups, upcoming automations and calendar
