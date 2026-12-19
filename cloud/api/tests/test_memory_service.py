@@ -1,12 +1,19 @@
 """Memory policy: retrieval, deletion awareness, isolation and capture rules."""
 
+import asyncio
+
 import pytest
 from pydantic import ValidationError
 
 from app.agents.chief import MemoryCandidate
-from app.contracts import ConversationCreate, MemoryCreate
+from app.contracts import ConversationCreate, MemoryCreate, MemoryUpdate
 from app.repositories import conversations, memories, messages
-from app.services.memory import MemoryRejected, MemoryService, contains_secret
+from app.services.memory import (
+    MemoryRejected,
+    MemoryService,
+    contains_highly_sensitive,
+    contains_secret,
+)
 
 
 @pytest.mark.parametrize(
@@ -139,3 +146,168 @@ async def test_create_manual_rejects_secrets(db, users, api_settings):
             MemoryCreate(kind="fact", content="  harmless fact  "),
         )
     assert created.content == "harmless fact"
+
+
+# ---------------------------------------------------------------------------
+# M8 extraction policy
+# ---------------------------------------------------------------------------
+
+
+async def source_message(conn, user_id, content="hello"):
+    conversation = await conversations.create(conn, user_id, ConversationCreate())
+    message, _ = await messages.create_user_message(
+        conn,
+        user_id=user_id,
+        conversation_id=conversation.id,
+        content=content,
+        client_message_id=None,
+    )
+    return message
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "my ssn is 123-45-6789",
+        "card number 4111 1111 1111 1111",
+        "I was diagnosed with cancer",
+        "I am gay",
+        "I follow the Muslim religion",
+    ],
+)
+def test_highly_sensitive_content_is_detected(api_settings, content):
+    assert contains_highly_sensitive(content)
+    assert (
+        MemoryService(api_settings).validate_candidate(
+            MemoryCandidate(kind="fact", content=content, importance=4)
+        )
+        is None
+    )
+
+
+def test_ordinary_content_is_not_sensitive():
+    assert not contains_highly_sensitive("Prefers dark mode and tea")
+    assert not contains_highly_sensitive("Works at Acme on weekdays")
+
+
+async def test_extraction_respects_disabled_preference(db, users, api_settings):
+    service = MemoryService(api_settings)
+    async with db.connection() as conn:
+        message = await source_message(conn, users["alice"])
+        await memories.update_preferences(conn, users["alice"], auto_extraction=False)
+        result = await service.remember_from_conversation(
+            conn,
+            users["alice"],
+            message.id,
+            MemoryCandidate(kind="preference", content="prefers jazz", importance=4),
+        )
+    assert result is None
+
+
+async def test_extraction_skips_near_duplicate(db, users, api_settings):
+    service = MemoryService(api_settings)
+    async with db.connection() as conn:
+        await service.create_manual(
+            conn, users["alice"], MemoryCreate(kind="preference", content="prefers dark mode")
+        )
+        message = await source_message(conn, users["alice"])
+        result = await service.remember_from_conversation(
+            conn,
+            users["alice"],
+            message.id,
+            MemoryCandidate(kind="preference", content="prefers dark mode theme", importance=4),
+        )
+    assert result is None
+
+
+async def test_inferred_does_not_shadow_explicit(db, users, api_settings):
+    service = MemoryService(api_settings)
+    async with db.connection() as conn:
+        await service.create_manual(
+            conn, users["alice"], MemoryCreate(kind="preference", content="prefers dark mode")
+        )
+        message = await source_message(conn, users["alice"])
+        result = await service.remember_from_conversation(
+            conn,
+            users["alice"],
+            message.id,
+            MemoryCandidate(kind="preference", content="prefers light mode", importance=4),
+        )
+    assert result is None
+
+
+async def test_user_correction_wins_over_inference(db, users, api_settings):
+    service = MemoryService(api_settings)
+    async with db.connection() as conn:
+        original = await service.create_manual(
+            conn, users["alice"], MemoryCreate(kind="fact", content="lives in Berlin")
+        )
+        corrected = await service.update(
+            conn, users["alice"], original.id, MemoryUpdate(content="lives in Munich")
+        )
+        message = await source_message(conn, users["alice"])
+        inferred = await service.remember_from_conversation(
+            conn,
+            users["alice"],
+            message.id,
+            MemoryCandidate(kind="fact", content="lives in Berlin", importance=4),
+        )
+    assert corrected is not None
+    assert corrected.origin == "user_corrected"
+    assert inferred is None
+
+
+async def test_concurrent_extraction_inserts_once(db, users, api_settings):
+    service = MemoryService(api_settings)
+    async with db.connection() as conn:
+        message = await source_message(conn, users["alice"])
+    candidate = MemoryCandidate(
+        kind="preference", content="prefers minimal interfaces", importance=4
+    )
+
+    async def attempt():
+        async with db.connection() as conn:
+            return await service.remember_from_conversation(
+                conn, users["alice"], message.id, candidate
+            )
+
+    results = await asyncio.gather(attempt(), attempt())
+    assert len([result for result in results if result is not None]) == 1
+    async with db.connection() as conn:
+        count = await conn.fetchval(
+            "select count(*) from public.memories where user_id = $1", users["alice"]
+        )
+    assert count == 1
+
+
+async def test_retrieve_dedupes_and_updates_last_accessed(db, users, api_settings):
+    service = MemoryService(api_settings)
+    async with db.connection() as conn:
+        for kind in ("fact", "preference"):
+            await conn.execute(
+                """
+                insert into public.memories (user_id, kind, content, source)
+                values ($1, $2, 'hiking in the mountains', 'manual')
+                """,
+                users["alice"],
+                kind,
+            )
+        found = await service.retrieve(conn, users["alice"], "hiking", limit=5)
+        accessed = await conn.fetchval(
+            "select count(*) from public.memories where user_id = $1 "
+            "and last_accessed_at is not null",
+            users["alice"],
+        )
+    assert len(found) == 1
+    assert accessed >= 1
+
+
+async def test_archived_memory_is_not_retrieved(db, users, api_settings):
+    service = MemoryService(api_settings)
+    async with db.connection() as conn:
+        created = await memories.create(
+            conn, users["alice"], MemoryCreate(kind="fact", content="hiking archive")
+        )
+        await memories.archive(conn, users["alice"], created.id)
+        found = await service.retrieve(conn, users["alice"], "hiking", limit=5)
+    assert found == []

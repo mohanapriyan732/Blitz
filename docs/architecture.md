@@ -275,7 +275,15 @@ sequenceDiagram
 ```
 
 - Memory retrieval is one indexed full-text query per turn (no AI call);
-  embeddings are not used yet.
+  embeddings are not used yet. M8 ranks by relevance, importance, confidence
+  and recency, deduplicates, caps the memory block by characters, and updates
+  `last_accessed_at`. Only the owner's non-deleted, non-archived rows are
+  eligible.
+- Extraction is bounded: at most one candidate per reply, proposed in the
+  Chief's existing structured output (no extra provider call), re-validated by
+  `MemoryService`, checked against the user's extraction preference,
+  duplicates, explicit conflicts and sensitive-data patterns, then persisted
+  through the repository. Failure never fails the chat.
 - The Chief has no tools and cannot claim an action happened.
 - Streaming is real provider streaming exposed as SSE
   (`start → delta* → done | error`). The assistant message is persisted only

@@ -112,6 +112,7 @@ def create_app(
                     max_messages=resolved.context_max_messages,
                     token_budget=resolved.context_token_budget,
                     chars_per_token=resolved.context_chars_per_token,
+                    memory_max_chars=resolved.memory_context_max_chars,
                 ),
                 settings=resolved,
             )

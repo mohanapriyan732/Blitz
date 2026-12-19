@@ -247,9 +247,15 @@ Rules:
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/v1/memories` | Create a memory. `201`. `source` is server-controlled (`manual`). |
-| GET | `/v1/memories` | Active memories, newest first, paginated; optional `kind` filter. |
-| DELETE | `/v1/memories/{memory_id}` | Soft delete (`deleted_at`), hidden immediately. `204`; `404` if not owned/already deleted. |
+| POST | `/v1/memories` | Create an explicit memory. `201`. `source` is server-controlled (`manual`). |
+| GET | `/v1/memories` | Active memories, paginated; filters `kind`, `q` (full-text), `archived`. |
+| GET | `/v1/memories/{memory_id}` | One owned, non-deleted memory. `404` otherwise. |
+| PATCH | `/v1/memories/{memory_id}` | User correction (`kind`, `content`, `importance`, `expires_at`, `review_at`). Marks `origin=user_corrected`. |
+| POST | `/v1/memories/{memory_id}/archive` | Archive: retained, excluded from retrieval. |
+| DELETE | `/v1/memories/{memory_id}` | Soft delete (`deleted_at`), hidden immediately. `204`. |
+| DELETE | `/v1/memories/{memory_id}/permanent` | Permanent delete. `204`. |
+| DELETE | `/v1/memories` | Clear all of the caller's memories. Returns `{"deleted": n}`. |
+| GET/PATCH | `/v1/memories/preferences` | Read/update `{"auto_extraction": bool}`. |
 
 `POST` body:
 
@@ -257,7 +263,9 @@ Rules:
 { "kind": "preference", "content": "likes tea", "importance": 4 }
 ```
 
-`kind` ∈ `preference`, `fact`, `episodic`, `instruction`; `importance` 1-5.
+`kind` ∈ `preference`, `fact`, `episodic`, `instruction`, `goal`, `project`;
+`importance` 1-5. The owner always comes from the verified JWT; `user_id` is
+not accepted in any body. Cross-user ids return `404`.
 
 ### Tools (M4A)
 

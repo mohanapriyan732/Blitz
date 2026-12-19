@@ -36,6 +36,8 @@ import com.blitz.app.local.LocalScheduleAccountCoordinator
 import com.blitz.app.local.LocalScheduleRepository
 import com.blitz.app.local.OccurrenceHandler
 import com.blitz.app.local.SystemLocalClock
+import com.blitz.app.memory.ApiMemoryRepository
+import com.blitz.app.memory.MemoryRepository
 
 class AppContainer(context: Context) {
     val session = SessionManager(context)
@@ -88,6 +90,7 @@ class AppContainer(context: Context) {
     }
 
     val conversations = ConversationRepository(api, database.dao())
+    val memories: MemoryRepository = ApiMemoryRepository(api)
     val workflows = WorkflowRepository(api)
     val notifications = NotificationRepository(api)
     val deviceCommands = DeviceCommandRepository(

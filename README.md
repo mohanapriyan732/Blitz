@@ -59,6 +59,7 @@ Blitz/
 | Database core schema + RLS | Done for profiles/devices/conversations/messages/memories (M1) |
 | FastAPI data layer | Async pool, repositories, 5 resource APIs, 74 tests (M2) |
 | AI conversation engine | Chief agent, Gemini/Groq providers, memory retrieval, SSE chat (M3) |
+| Memory management | Categories, extraction policy, correction-aware retrieval, archive/delete/preferences API and Android centre (M8) |
 | Secure tool gateway | Registry, permissions, durable execution records, append-only audit, 3 read-only tools (M4A) |
 | Durable workflow engine | Planner, state machines, fenced worker, recovery, approvals (M4B) |
 | Scheduling and cloud automation | Automations, HMAC dispatch, notifications, device command contract (M4C) |

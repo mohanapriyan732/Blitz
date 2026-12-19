@@ -55,4 +55,31 @@ class ApiSerializationTest {
         val parsed = json.decodeFromString<ApiErrorResponse>(payload)
         assertEquals("X", parsed.error.code)
     }
+
+    @Test
+    fun `memory update omits unset fields even when defaults are encoded`() {
+        // NetworkModule encodes defaults, so @EncodeDefault(NEVER) must win:
+        // an explicit JSON null would be treated as "set kind = null" by the API.
+        val encoder = Json { encodeDefaults = true }
+        val encoded = encoder.encodeToString(MemoryUpdate(content = "new content"))
+        assertTrue(encoded.contains("new content"))
+        assertTrue(!encoded.contains("kind"))
+        assertTrue(!encoded.contains("importance"))
+        assertTrue(!encoded.contains("null"))
+    }
+
+    @Test
+    fun `memory response parses m8 fields`() {
+        val payload = """
+            {"id":"m1","kind":"goal","content":"ship M8","importance":4,
+             "confidence":0.6,"source":"conversation","origin":"inferred",
+             "metadata":{},"last_accessed_at":null,"archived_at":null,
+             "expires_at":null,"review_at":null,
+             "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}
+        """.trimIndent()
+        val memory = json.decodeFromString<Memory>(payload)
+        assertEquals("goal", memory.kind)
+        assertEquals("inferred", memory.origin)
+        assertEquals(0.6, memory.confidence)
+    }
 }

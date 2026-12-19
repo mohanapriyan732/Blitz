@@ -174,10 +174,23 @@ class ChatStreamError(ContractModel):
 # ---------------------------------------------------------------------------
 
 
+MemoryKind = Literal["preference", "fact", "episodic", "instruction", "goal", "project"]
+
+
 class MemoryCreate(ContractModel):
-    kind: Literal["preference", "fact", "episodic", "instruction"]
+    kind: MemoryKind
     content: str = Field(min_length=1, max_length=4_000)
     importance: int = Field(default=3, ge=1, le=5)
+
+
+class MemoryUpdate(ContractModel):
+    """User correction. Editing always marks the memory user_corrected."""
+
+    kind: MemoryKind | None = None
+    content: str | None = Field(default=None, min_length=1, max_length=4_000)
+    importance: int | None = Field(default=None, ge=1, le=5)
+    expires_at: datetime | None = None
+    review_at: datetime | None = None
 
 
 class MemoryResponse(ContractModel):
@@ -187,10 +200,27 @@ class MemoryResponse(ContractModel):
     importance: int = Field(ge=1, le=5)
     confidence: float | None = Field(default=None, ge=0, le=1)
     source: str
+    origin: str = "explicit"
     metadata: dict[str, Any]
     last_accessed_at: datetime | None = None
+    archived_at: datetime | None = None
+    expires_at: datetime | None = None
+    review_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class MemoryPreferencesResponse(ContractModel):
+    auto_extraction: bool
+    updated_at: datetime
+
+
+class MemoryPreferencesUpdate(ContractModel):
+    auto_extraction: bool
+
+
+class MemoryClearResponse(ContractModel):
+    deleted: int
 
 
 # ---------------------------------------------------------------------------

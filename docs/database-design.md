@@ -149,27 +149,45 @@ via API and cascade only where policy allows.
 |---|---|---|
 | `id` | uuid PK | |
 | `user_id` | uuid FK auth.users | IX |
-| `kind` | text NOT NULL | CHECK preference/fact/episodic/instruction |
+| `kind` | text NOT NULL | CHECK preference/fact/episodic/instruction/goal/project |
 | `content` | text NOT NULL | concise, user-readable statement |
 | `embedding` | vector(768) NULL | pgvector; model documented in metadata |
 | `importance` | smallint NOT NULL DEFAULT 3 | CHECK 1..5 |
-| `confidence` | numeric(3,2) | 0..1 |
+| `confidence` | numeric(3,2) | 0..1; inferred rows start at 0.6, corrections 1.0 |
 | `source` | text NOT NULL | CHECK conversation/manual/tool/import |
+| `origin` | text NOT NULL DEFAULT `explicit` | explicit/inferred/user_corrected |
 | `source_message_id` | uuid FK messages SET NULL | provenance |
-| `metadata` | jsonb NOT NULL DEFAULT `'{}'` | embedding model, tags |
+| `metadata` | jsonb NOT NULL DEFAULT `'{}'` | tags; `corrected_from` after a correction |
 | `content_tsv` | tsvector generated | keyword search (M3); GIN indexed |
-| `last_accessed_at` | timestamptz | |
+| `last_accessed_at` | timestamptz | updated when a memory is injected into context |
+| `archived_at` | timestamptz | hidden from retrieval, retained for the user |
+| `expires_at`, `review_at` | timestamptz | optional lifecycle hints |
 | `deleted_at` | timestamptz | soft delete; excluded from retrieval |
 | `created_at`, `updated_at` | timestamptz | |
 
-Indexes: `(user_id, deleted_at)`. The `embedding` column and its HNSW index
-are added by the M3 migration that activates memory retrieval (embeddings are
-not used before the Memory agent exists; staging them keeps M1 runnable
-without pgvector).
+Indexes: `(user_id, deleted_at)`, `(user_id, archived_at)`, and a partial
+unique index `(user_id, lower(content))` for active inferred rows (concurrent
+extraction cannot insert the same inference twice; explicit duplicates remain
+allowed). The `embedding` column and its HNSW index are staged for the future
+semantic-retrieval milestone (keeps M1 runnable without pgvector).
 
-Deletion: user-initiated soft delete marks `deleted_at` immediately (no
-further retrieval/use); a nightly purge hard-deletes rows older than 30 days.
-The audit log keeps a tombstone entry without content.
+Deletion: user-initiated soft delete marks `deleted_at` immediately (no further
+retrieval/use), and the API also exposes a permanent delete. Archive is distinct:
+the row is retained and visible in the archived filter but never enters context.
+A nightly purge hard-deletes soft-deleted rows older than 30 days. The audit log
+keeps a tombstone entry without content. `clear all` soft-deletes every row of
+the caller and is excluded from retrieval immediately.
+
+#### `memory_preferences`
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | uuid PK FK auth.users | one row per user |
+| `auto_extraction` | boolean NOT NULL DEFAULT true | user-controlled switch |
+| `created_at`, `updated_at` | timestamptz | |
+
+RLS: owner-only `select`; no client write policy (FastAPI owns writes), matching
+`memories`.
 
 ### 3.4 Automations and schedules
 

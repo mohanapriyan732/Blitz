@@ -51,15 +51,34 @@ class ContextBuilder:
         max_messages: int = 20,
         token_budget: int = 6_000,
         chars_per_token: int = 4,
+        memory_max_chars: int = 2_000,
     ) -> None:
         self._max_messages = max(1, max_messages)
         self._token_budget = max(1, token_budget)
         self._chars_per_token = max(1, chars_per_token)
+        self._memory_max_chars = max(0, memory_max_chars)
 
     def estimate_tokens(self, text: str) -> int:
         if not text:
             return 0
         return math.ceil(len(text) / self._chars_per_token)
+
+    def _select_memories(self, memories: list[MemoryResponse]) -> list[MemoryResponse]:
+        """Deduplicate and keep only what fits the memory character budget."""
+        selected: list[MemoryResponse] = []
+        seen: set[str] = set()
+        used = 0
+        for item in memories:
+            key = " ".join(item.content.lower().split())
+            if key in seen:
+                continue
+            line = f"- [{item.kind}] {sanitize_untrusted(item.content)}"
+            if used + len(line) > self._memory_max_chars:
+                break
+            seen.add(key)
+            selected.append(item)
+            used += len(line)
+        return selected
 
     def _memory_block(self, memories: list[MemoryResponse]) -> str:
         if not memories:
@@ -81,7 +100,8 @@ class ContextBuilder:
         )
         window = ordered[-self._max_messages :]
 
-        memory_block = self._memory_block(memories)
+        included_memories = self._select_memories(memories)
+        memory_block = self._memory_block(included_memories)
         current_block = (
             f"<current_message>\n{sanitize_untrusted(current_message)}\n</current_message>"
         )
@@ -120,6 +140,6 @@ class ContextBuilder:
             messages=messages,
             estimated_tokens=fixed_tokens + used,
             included_history=len(selected),
-            memory_ids=[memory.id for memory in memories],
+            memory_ids=[memory.id for memory in included_memories],
             trimmed=len(selected) < len(window),
         )

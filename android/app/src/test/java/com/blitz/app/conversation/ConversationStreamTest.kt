@@ -96,6 +96,28 @@ private data class FakeApi(val sse: String, val errorCode: Int? = null) : BlitzA
     override suspend fun commands(limit: Int) = response(Page<DeviceCommand>())
     override suspend fun pollCommands(deviceId: String, limit: Int) = response(emptyList<DeviceCommand>())
     override suspend fun acknowledge(id: String, deviceId: String, body: DeviceAck) = TODO()
+    override suspend fun memories(
+        limit: Int,
+        offset: Int,
+        kind: String?,
+        query: String?,
+        archived: Boolean,
+    ) = response(Page<com.blitz.app.data.model.Memory>())
+    override suspend fun memory(id: String) = TODO()
+    override suspend fun updateMemory(
+        id: String,
+        body: com.blitz.app.data.model.MemoryUpdate,
+    ) = TODO()
+    override suspend fun archiveMemory(id: String) = TODO()
+    override suspend fun deleteMemory(id: String) = voidResponse()
+    override suspend fun permanentlyDeleteMemory(id: String) = voidResponse()
+    override suspend fun clearMemories() =
+        response(com.blitz.app.data.model.MemoryClearResult())
+    override suspend fun memoryPreferences() =
+        response(com.blitz.app.data.model.MemoryPreferences())
+    override suspend fun updateMemoryPreferences(
+        body: com.blitz.app.data.model.MemoryPreferencesUpdate,
+    ) = TODO()
 }
 
 private fun voidResponse(): Response<Void> = Response.success(null)

@@ -89,6 +89,10 @@ insert into public.memories (id, user_id, kind, content, source) values
   ('aaaaaaaa-0000-4000-8000-000000000003', '11111111-1111-4111-8111-111111111111', 'preference', 'Alice prefers tea', 'manual'),
   ('bbbbbbbb-0000-4000-8000-000000000003', '22222222-2222-4222-8222-222222222222', 'fact', 'Bob works at Acme', 'manual');
 
+insert into public.memory_preferences (user_id, auto_extraction) values
+  ('11111111-1111-4111-8111-111111111111', true),
+  ('22222222-2222-4222-8222-222222222222', false);
+
 insert into public.provider_usage (user_id, provider, model, task_class, status) values
   ('11111111-1111-4111-8111-111111111111', 'fake', 'fake-model', 'chat', 'succeeded');
 
@@ -184,6 +188,8 @@ select blitz_test.assert((select count(*) from public.devices) = 1, 'Alice sees 
 select blitz_test.assert((select count(*) from public.conversations) = 1, 'Alice sees exactly one conversation');
 select blitz_test.assert((select count(*) from public.messages) = 1, 'Alice sees exactly one message');
 select blitz_test.assert((select count(*) from public.memories) = 1, 'Alice sees exactly one memory');
+select blitz_test.assert((select count(*) from public.memory_preferences) = 1, 'Alice sees exactly one memory preference');
+select blitz_test.assert((select count(*) from public.memory_preferences where user_id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob memory preferences');
 
 select blitz_test.assert((select count(*) from public.profiles where id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob profile');
 select blitz_test.assert((select count(*) from public.devices where user_id = '22222222-2222-4222-8222-222222222222') = 0, 'Alice cannot read Bob devices');
@@ -224,6 +230,10 @@ select blitz_test.expect_error(
      values ('11111111-1111-4111-8111-111111111111', 'fact', 'direct write', 'manual')$q$,
   '42501', 'Alice cannot insert memories directly');
 select blitz_test.expect_error(
+  $q$insert into public.memory_preferences (user_id, auto_extraction)
+     values ('11111111-1111-4111-8111-111111111111', false)$q$,
+  '42501', 'Alice cannot change memory preferences directly');
+select blitz_test.expect_error(
   $q$insert into public.conversations (user_id, title)
      values ('11111111-1111-4111-8111-111111111111', 'direct write')$q$,
   '42501', 'Alice cannot insert conversations directly');
@@ -260,6 +270,7 @@ select blitz_test.assert((select count(*) from public.profiles) = 1, 'Bob sees e
 select blitz_test.assert((select id from public.profiles) = '22222222-2222-4222-8222-222222222222'::uuid, 'Bob sees his own profile');
 select blitz_test.assert((select count(*) from public.conversations) = 1, 'Bob sees exactly one conversation');
 select blitz_test.assert((select count(*) from public.memories where user_id = '11111111-1111-4111-8111-111111111111') = 0, 'Bob cannot read Alice memories');
+select blitz_test.assert((select count(*) from public.memory_preferences where user_id = '11111111-1111-4111-8111-111111111111') = 0, 'Bob cannot read Alice memory preferences');
 select blitz_test.assert((select count(*) from public.messages where user_id = '11111111-1111-4111-8111-111111111111') = 0, 'Bob cannot read Alice messages');
 select blitz_test.assert((select count(*) from public.tool_permissions) = 1, 'Bob sees only his tool permission');
 select blitz_test.assert((select count(*) from public.tool_audit_logs) = 0, 'Bob cannot read Alice audit rows');
@@ -286,6 +297,7 @@ select blitz_test.assert((select count(*) from public.devices) = 0, 'anon sees n
 select blitz_test.assert((select count(*) from public.conversations) = 0, 'anon sees no conversations');
 select blitz_test.assert((select count(*) from public.messages) = 0, 'anon sees no messages');
 select blitz_test.assert((select count(*) from public.memories) = 0, 'anon sees no memories');
+select blitz_test.assert((select count(*) from public.memory_preferences) = 0, 'anon sees no memory preferences');
 select blitz_test.assert((select count(*) from public.provider_usage) = 0, 'anon sees no provider usage');
 select blitz_test.assert((select count(*) from public.tool_permissions) = 0, 'anon sees no tool permissions');
 select blitz_test.expect_error(
@@ -308,6 +320,7 @@ reset role;
 set role service_role;
 
 select blitz_test.assert((select count(*) from public.profiles) = 2, 'service_role sees all profiles (ownership must be enforced in code)');
+select blitz_test.assert((select count(*) from public.memory_preferences) = 2, 'service_role sees memory preferences (ownership must be enforced in code)');
 select blitz_test.assert((select count(*) from public.conversations) = 2, 'service_role sees all conversations (ownership must be enforced in code)');
 select blitz_test.assert((select count(*) from public.provider_usage) = 1, 'service_role can read provider usage');
 select blitz_test.assert((select count(*) from public.tool_permissions) = 2, 'service_role sees all tool permissions');

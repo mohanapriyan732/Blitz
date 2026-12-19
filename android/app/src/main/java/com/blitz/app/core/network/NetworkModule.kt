@@ -11,6 +11,11 @@ import com.blitz.app.data.model.DeviceCommand
 import com.blitz.app.data.model.DeviceCreate
 import com.blitz.app.data.model.DeviceAck
 import com.blitz.app.data.model.Me
+import com.blitz.app.data.model.Memory
+import com.blitz.app.data.model.MemoryClearResult
+import com.blitz.app.data.model.MemoryPreferences
+import com.blitz.app.data.model.MemoryPreferencesUpdate
+import com.blitz.app.data.model.MemoryUpdate
 import com.blitz.app.data.model.Message
 import com.blitz.app.data.model.Page
 import com.blitz.app.data.model.StreamError
@@ -24,7 +29,9 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -109,9 +116,7 @@ interface BlitzApi {
     suspend fun markAllRead(): Response<Map<String, Int>>
 
     @GET("v1/devices/commands")
-    suspend fun commands(@Query("limit") limit: Int = 50): Response<Page<DeviceCommand>>
-
-    @POST("v1/devices/commands/poll")
+    suspend fun commands(@Query("limit") limit: Int = 50): Response<Page<DeviceCommand>>    @POST("v1/devices/commands/poll")
     suspend fun pollCommands(
         @Query("device_id") deviceId: String,
         @Query("limit") limit: Int = 20,
@@ -123,6 +128,44 @@ interface BlitzApi {
         @Query("device_id") deviceId: String,
         @Body body: DeviceAck,
     ): Response<DeviceCommand>
+
+    @GET("v1/memories")
+    suspend fun memories(
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0,
+        @Query("kind") kind: String? = null,
+        @Query("q") query: String? = null,
+        @Query("archived") archived: Boolean = false,
+    ): Response<Page<Memory>>
+
+    @GET("v1/memories/{id}")
+    suspend fun memory(@Path("id") id: String): Response<Memory>
+
+    @PATCH("v1/memories/{id}")
+    suspend fun updateMemory(
+        @Path("id") id: String,
+        @Body body: MemoryUpdate,
+    ): Response<Memory>
+
+    @POST("v1/memories/{id}/archive")
+    suspend fun archiveMemory(@Path("id") id: String): Response<Memory>
+
+    @DELETE("v1/memories/{id}")
+    suspend fun deleteMemory(@Path("id") id: String): Response<Void>
+
+    @DELETE("v1/memories/{id}/permanent")
+    suspend fun permanentlyDeleteMemory(@Path("id") id: String): Response<Void>
+
+    @DELETE("v1/memories")
+    suspend fun clearMemories(): Response<MemoryClearResult>
+
+    @GET("v1/memories/preferences")
+    suspend fun memoryPreferences(): Response<MemoryPreferences>
+
+    @PATCH("v1/memories/preferences")
+    suspend fun updateMemoryPreferences(
+        @Body body: MemoryPreferencesUpdate,
+    ): Response<MemoryPreferences>
 }
 
 object NetworkModule {

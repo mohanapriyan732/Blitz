@@ -67,7 +67,9 @@ class Settings:
     context_token_budget: int = 6_000
     context_chars_per_token: int = 4
     memory_context_limit: int = 5
+    memory_context_max_chars: int = 2_000
     memory_auto_max_chars: int = 500
+    memory_min_confidence: float = 0.5
 
     # Workflow execution (M4B).
     workflow_lease_seconds: int = 900
@@ -140,7 +142,9 @@ def get_settings() -> Settings:
         context_token_budget=_int_env("CONTEXT_TOKEN_BUDGET", 6_000),
         context_chars_per_token=_int_env("CONTEXT_CHARS_PER_TOKEN", 4),
         memory_context_limit=_int_env("MEMORY_CONTEXT_LIMIT", 5),
+        memory_context_max_chars=_int_env("MEMORY_CONTEXT_MAX_CHARS", 2_000),
         memory_auto_max_chars=_int_env("MEMORY_AUTO_MAX_CHARS", 500),
+        memory_min_confidence=_float_env("MEMORY_MIN_CONFIDENCE", 0.5),
         workflow_lease_seconds=_int_env("WORKFLOW_LEASE_SECONDS", 900),
         workflow_recovery_limit=_int_env("WORKFLOW_RECOVERY_LIMIT", 5),
         workflow_max_attempts=_int_env("WORKFLOW_MAX_ATTEMPTS", 3),

@@ -310,8 +310,16 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M8** (pending review) - FCM delivery, cloud/device action parity,
-memory centre and integration surfaces.
+Next: **M9** (pending review) - FCM delivery, cloud/device action parity and
+integration surfaces.
+
+M8 outcome: intelligent memory management on the M3 foundation - categories
+(goal/project), origin (explicit/inferred/user_corrected), archive and lifecycle
+fields, per-user extraction preference, confidence-aware deduplicated retrieval
+with a character budget, correction-aware extraction policy, full management
+API and an Android Memory centre. Verified by 352 passing backend tests
+(2 skipped provider smoke tests) against real PostgreSQL and 138 passing
+Android JVM tests; no Supabase-hosted or device run was performed.
 
 M6 outcome: deterministic local action parsing, Room-authoritative alarms,
 timers and reminders (schema v4 with account ownership), AlarmManager driver

@@ -38,7 +38,7 @@ class ChiefIntent(StrEnum):
 
 
 class MemoryCandidate(BaseModel):
-    kind: Literal["preference", "fact", "instruction"]
+    kind: Literal["preference", "fact", "instruction", "goal", "project"]
     content: str = Field(min_length=1, max_length=500)
     importance: int = Field(default=3, ge=1, le=5)
 
@@ -91,7 +91,7 @@ _STRUCTURED_FORMAT = """Respond with ONLY a JSON object (no markdown fences):
     "EXTERNAL_ACTION_REQUEST", "UNKNOWN"],
   "needs_tools": boolean,
   "memory_candidate": null or {
-    "kind": "preference" | "fact" | "instruction",
+    "kind": "preference" | "fact" | "instruction" | "goal" | "project",
     "content": string,
     "importance": 1-5
   },

@@ -29,6 +29,7 @@ import com.blitz.app.ui.screens.ActivityScreen
 import com.blitz.app.ui.screens.ApprovalsScreen
 import com.blitz.app.ui.screens.AssistantScreen
 import com.blitz.app.ui.screens.LocalSchedulesScreen
+import com.blitz.app.ui.screens.MemoryScreen
 import com.blitz.app.ui.screens.NotificationsScreen
 import com.blitz.app.ui.screens.SettingsScreen
 
@@ -87,10 +88,12 @@ fun BlitzNavHost(
             composable("activity") { ActivityScreen(container) }
             composable("approvals") { ApprovalsScreen(container) }
             composable("notifications") { NotificationsScreen(container) }
+            composable("memory") { MemoryScreen(container) }
             composable("settings") {
                 SettingsScreen(
                     container = container,
                     onOpenNotifications = { navController.navigate("notifications") },
+                    onOpenMemory = { navController.navigate("memory") },
                     onRequestNotificationPermission = onRequestNotificationPermission,
                 )
             }

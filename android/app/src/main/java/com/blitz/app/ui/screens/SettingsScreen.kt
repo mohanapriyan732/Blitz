@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     container: AppContainer,
     onOpenNotifications: () -> Unit,
+    onOpenMemory: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -53,6 +54,7 @@ fun SettingsScreen(
         RowSwitch("Spoken responses", voiceReplies) { scope.launch { store.setVoiceReplies(it) } }
 
         TextButton(onClick = onOpenNotifications) { Text("Notifications") }
+        TextButton(onClick = onOpenMemory) { Text("Memory") }
         TextButton(onClick = onRequestNotificationPermission) { Text("Enable notifications") }
         Text("Version ${BuildConfig.VERSION_NAME}")
         Text("Connection: ${if (BuildConfig.API_BASE_URL.startsWith("https")) "HTTPS" else "development HTTP"}")

@@ -46,6 +46,7 @@ app/src/main/java/com/blitz/app/
 ├── voice/                     push-to-talk SpeechRecognizer + TextToSpeech
 ├── workflow/                  Activity/Approvals repositories + ViewModels
 ├── notifications/             in-app notification repository + ViewModel
+├── memory/                    Memory centre repository + ViewModel
 ├── devicecommands/            command contract, validator, WorkManager poller
 ├── settings/                  DataStore preferences + SettingsViewModel
 └── ui/                        navigation, screens, Material 3 theme
@@ -169,8 +170,23 @@ No emulator or physical device is available in this environment. On a device:
 ## Limitations
 
 No FCM push, no recurrence editing UI (cancel + recreate), no automation
-creation UI, no memory centre, no OAuth providers. Local action chat still
-requires an active conversation, and local exchanges are stored only in Room.
-Another account's alarms do not ring while it is signed out. No emulator or
-physical device test run occurred in the build environment; Compose and
-instrumentation APKs compile but were not executed.
+creation UI, no OAuth providers. Local action chat still requires an active
+conversation, and local exchanges are stored only in Room. Another account's
+alarms do not ring while it is signed out. No emulator or physical device test
+run occurred in the build environment; Compose and instrumentation APKs compile
+but were not executed.
+
+## Memory centre (M8)
+
+Settings → Memory opens the memory management centre. It lists the signed-in
+user's memories with category filters, full-text search, archived view, origin
+(Explicit / Inferred / Corrected) and inferred confidence. Users can edit or
+correct a memory, archive it, delete it (soft or permanent, with confirmation),
+clear all memories (explicit confirmation) and toggle automatic extraction.
+The Android client only calls the backend API - it never accesses the database.
+Loading, empty, error and retry states are implemented; the screen uses the
+existing Graphite / Midnight Navy / Electric Cobalt theme in both modes.
+
+`MemoryViewModel` is covered by JVM tests with a fake repository (load, filter,
+search, edit, archive, delete, clear-all confirmation, preference persistence,
+error/retry, inferred metadata). No Compose UI instrumentation test was run.

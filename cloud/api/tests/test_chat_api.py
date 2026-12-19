@@ -409,6 +409,53 @@ async def test_memory_candidate_is_captured_and_secrets_rejected(
     assert rows[0]["source_message_id"] == uuid.UUID(first.json()["user_message"]["id"])
 
 
+async def test_memory_capture_failure_does_not_break_chat(
+    chat_client_factory, users, auth_headers, fake_jwks, monkeypatch
+):
+    async def boom(*args, **kwargs):
+        raise RuntimeError("memory backend down")
+
+    monkeypatch.setattr(MemoryService, "remember_from_conversation", boom)
+    provider = FakeLLMProvider(
+        script=[
+            chief_json(
+                memory_candidate={"kind": "fact", "content": "durable fact", "importance": 4}
+            )
+        ]
+    )
+    async with chat_client_factory(provider) as client:
+        headers = auth_headers(users["alice"])
+        conversation = await new_conversation(client, headers)
+        response = await send_chat(client, headers, conversation["id"], content="remember this")
+    assert response.status_code == 200
+    assert response.json()["assistant_message"]["content"]
+
+
+async def test_memory_extraction_disabled_by_preference(
+    chat_client_factory, users, auth_headers, fake_jwks, db
+):
+    async with db.connection() as conn:
+        await conn.execute(
+            "insert into public.memory_preferences (user_id, auto_extraction) values ($1, false)",
+            users["alice"],
+        )
+    provider = FakeLLMProvider(
+        script=[
+            chief_json(memory_candidate={"kind": "fact", "content": "not stored", "importance": 4})
+        ]
+    )
+    async with chat_client_factory(provider) as client:
+        headers = auth_headers(users["alice"])
+        conversation = await new_conversation(client, headers)
+        response = await send_chat(client, headers, conversation["id"], content="remember this")
+    assert response.status_code == 200
+    async with db.connection() as conn:
+        count = await conn.fetchval(
+            "select count(*) from public.memories where user_id = $1", users["alice"]
+        )
+    assert count == 0
+
+
 async def test_delimiter_injection_is_contained(
     chat_client_factory, users, auth_headers, fake_jwks, db
 ):

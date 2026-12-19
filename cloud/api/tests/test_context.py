@@ -34,6 +34,33 @@ def memory(content: str, kind: str = "preference") -> MemoryResponse:
     )
 
 
+def test_memory_block_respects_char_budget():
+    first = memory("a" * 40)
+    builder = ContextBuilder(memory_max_chars=70)
+    built = builder.build(
+        system_prompt="system",
+        history=[],
+        memories=[first, memory("b" * 40)],
+        current_message="now",
+    )
+    content = built.messages[-1].content
+    assert content.count("- [preference]") == 1
+    # Only memories actually present in the prompt are reported as used.
+    assert built.memory_ids == [first.id]
+
+
+def test_memory_block_dedupes_identical_content():
+    first = memory("likes tea")
+    built = ContextBuilder().build(
+        system_prompt="system",
+        history=[],
+        memories=[first, memory("Likes tea")],
+        current_message="now",
+    )
+    assert built.messages[-1].content.count("- [preference]") == 1
+    assert built.memory_ids == [first.id]
+
+
 def test_empty_conversation_has_only_the_current_message():
     built = ContextBuilder().build(
         system_prompt="system",
