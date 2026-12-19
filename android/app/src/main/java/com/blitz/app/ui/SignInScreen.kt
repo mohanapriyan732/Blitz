@@ -1,6 +1,7 @@
 package com.blitz.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,14 +25,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.blitz.app.AppContainer
 import com.blitz.app.auth.AuthViewModel
 import com.blitz.app.core.UiState
+import com.blitz.app.ui.neon.BlitzWordmark
+import com.blitz.app.ui.neon.RainBackground
+import com.blitz.app.ui.neon.rememberSystemAnimationsEnabled
 
 @Composable
 fun BrandHeader() {
-    Text("BLITZ", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary)
+    BlitzWordmark(fontSize = 40.sp)
 }
 
 @Composable
@@ -41,11 +46,16 @@ fun SignInScreen(container: AppContainer) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        RainBackground(
+            modifier = Modifier.fillMaxSize(),
+            enabled = rememberSystemAnimationsEnabled(),
+        )
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         BrandHeader()
         Spacer(Modifier.height(8.dp))
         Text("Your personal AI command centre", style = MaterialTheme.typography.bodyMedium)
@@ -81,6 +91,7 @@ fun SignInScreen(container: AppContainer) {
         if (error != null) {
             Spacer(Modifier.height(12.dp))
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
         }
     }
 }

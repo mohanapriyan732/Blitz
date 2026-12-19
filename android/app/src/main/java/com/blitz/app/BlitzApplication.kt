@@ -7,6 +7,8 @@ import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.blitz.app.agentactivity.AgentActivityRepository
+import com.blitz.app.agentactivity.CloudAgentActivityRepository
 import com.blitz.app.auth.AuthApi
 import com.blitz.app.auth.AuthRepository
 import com.blitz.app.auth.SessionManager
@@ -126,6 +128,8 @@ class AppContainer(context: Context) {
         notifier = AndroidPushNotifier(context),
     )
     val workflows = WorkflowRepository(api)
+    val agentActivity: AgentActivityRepository =
+        CloudAgentActivityRepository(workflows, notifications)
     val deviceCommands = DeviceCommandRepository(
         api,
         database.dao(),

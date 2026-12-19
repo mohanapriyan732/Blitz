@@ -1,6 +1,47 @@
 # BLITZ Android application
 
-Kotlin + Jetpack Compose client for BLITZ. M5 is the first functional version.
+Kotlin + Jetpack Compose client for BLITZ (Android-only track, M16 complete).
+
+## Neon Rain UI (Cyberpunk Command Centre)
+
+The app uses a neon-dark identity: near-black background (`#030305`), electric
+cyan (`#20E6FF`) and neon pink (`#FF3D9A`) accents, muted cool-grey text, thin
+blue-grey borders, monospaced terminal text and restrained bloom. A legible
+light scheme remains available from Settings → Dark theme.
+
+- **Startup**: a short (~2 s), skippable animated BLITZ title over diagonal
+  rain, with staggered reveal, slow partial letter flicker and a stabilized
+  glow, then a crossfade into the app.
+- **Agent Activity terminal** (Assistant screen): rows are derived from real
+  workflow, approval and notification records plus the live assistant state
+  (streaming / local action / error). It is collapsible, bounded, refreshed
+  only on open or tap, and shows honest empty, loading, disconnected and error
+  states. Notification bodies are never shown; text is redacted and truncated.
+- **Reduced motion**: Settings → Neon animations, combined with Android's
+  animator duration scale. Rain pauses when the app is backgrounded; animation
+  updates happen in the draw phase only.
+- **Theme tokens**: `ui/theme/Colors.kt`, `Theme.kt`, `Neon.kt`; components in
+  `ui/neon/`.
+
+There is no live web URL for this UI - it is a native Android app. Build,
+install and verify locally:
+
+```powershell
+cd android
+.\gradlew.bat :app:assembleDebug
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+The API base URL is configured in `android/local.properties`
+(`http://10.0.2.2:8000/` from the emulator). Start the backend locally:
+
+```powershell
+cd cloud/api
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000 --env-file ../../.env
+```
+
+API docs are then at `http://localhost:8000/docs` (local only, no public
+deployment is configured for this repository).
 
 ## Build
 

@@ -35,10 +35,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.blitz.app.AppContainer
+import com.blitz.app.agentactivity.AgentActivityEvent
+import com.blitz.app.agentactivity.AgentActivityViewModel
+import com.blitz.app.agentactivity.AgentEventKind
 import com.blitz.app.conversation.AssistantViewModel
 import com.blitz.app.data.model.Message
+import com.blitz.app.ui.neon.AgentActivityTerminal
+import com.blitz.app.ui.neon.BlitzWordmark
+import com.blitz.app.ui.theme.NeonCyan
+import com.blitz.app.ui.theme.NeonPink
 import com.blitz.app.voice.SpeechChunker
 import com.blitz.app.voice.SpeechController
 import com.blitz.app.voice.SpeechState
@@ -48,7 +56,11 @@ import com.blitz.app.voice.VoiceState
 @Composable
 fun AssistantScreen(container: AppContainer) {
     val vm: AssistantViewModel = viewModel { AssistantViewModel(container) }
+    val activityVm: AgentActivityViewModel = viewModel {
+        AgentActivityViewModel(container.agentActivity)
+    }
     val state by vm.state.collectAsState()
+    val activityState by activityVm.state.collectAsState()
     var draft by remember { mutableStateOf("") }
     val voice = remember { VoiceController(container.androidContext()) }
     val speech = remember { SpeechController(container.androidContext()) }
@@ -80,6 +92,7 @@ fun AssistantScreen(container: AppContainer) {
     LaunchedEffect(Unit) {
         vm.loadConversations()
         state.activeConversationId?.let(vm::openConversation)
+        activityVm.refresh()
     }
     LaunchedEffect(state.messages.size, state.streamingText) {
         if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.size - 1)
@@ -128,7 +141,7 @@ fun AssistantScreen(container: AppContainer) {
 
     Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Assistant", style = MaterialTheme.typography.headlineMedium)
+            BlitzWordmark(fontSize = 26.sp)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { vm.newConversation() }) { Text("New") }
         }
@@ -164,6 +177,38 @@ fun AssistantScreen(container: AppContainer) {
                 }
             }
         }
+
+        val liveActivity = when {
+            state.error != null -> AgentActivityEvent(
+                id = "live:error",
+                kind = AgentEventKind.ERROR,
+                title = "Assistant error",
+                detail = state.error.orEmpty().take(120),
+                source = "assistant",
+            )
+            state.isStreaming -> AgentActivityEvent(
+                id = "live:active",
+                kind = AgentEventKind.ACTIVE,
+                title = "Assistant responding",
+                detail = "streaming reply",
+                source = "assistant",
+            )
+            state.isResolvingLocal -> AgentActivityEvent(
+                id = "live:local",
+                kind = AgentEventKind.ACTIVE,
+                title = "Handling locally",
+                detail = "on-device action",
+                source = "assistant",
+            )
+            else -> null
+        }
+        AgentActivityTerminal(
+            state = activityState,
+            live = liveActivity,
+            onRefresh = activityVm::refresh,
+            onToggle = activityVm::toggleExpanded,
+            modifier = Modifier.padding(vertical = 6.dp),
+        )
 
         state.error?.let { error ->
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -255,6 +300,10 @@ private fun MessageBubble(message: Message) {
         Card(
             colors = CardDefaults.cardColors(containerColor = background),
             shape = RoundedCornerShape(14.dp),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                (if (isUser) NeonPink else NeonCyan).copy(alpha = 0.35f),
+            ),
             modifier = Modifier.fillMaxWidth(0.86f),
         ) {
             Text(

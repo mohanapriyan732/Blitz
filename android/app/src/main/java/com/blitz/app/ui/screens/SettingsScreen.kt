@@ -51,6 +51,7 @@ fun SettingsScreen(
     val pushState by pushVm.state.collectAsState()
     val store = remember { SettingsStore(context) }
     val dark by store.darkThemeFlow.collectAsState(initial = true)
+    val neonAnimations by store.neonAnimationsFlow.collectAsState(initial = true)
     val voiceReplies by store.voiceRepliesFlow.collectAsState(initial = false)
     val speechRate by store.speechRateFlow.collectAsState(initial = 1.0f)
     val speechLanguage by store.speechLanguageFlow.collectAsState(initial = "")
@@ -72,6 +73,9 @@ fun SettingsScreen(
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
         RowSwitch("Dark theme", dark) { scope.launch { store.setDarkTheme(it) } }
+        RowSwitch("Neon animations", neonAnimations) {
+            scope.launch { store.setNeonAnimations(it) }
+        }
         RowSwitch("Spoken responses", voiceReplies) { scope.launch { store.setVoiceReplies(it) } }
 
         Text("Voice", style = MaterialTheme.typography.titleMedium)

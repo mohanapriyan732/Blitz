@@ -4,10 +4,10 @@ BLITZ is an Android-first personal autonomous AI assistant: voice and text
 conversation, long-term memory, multi-agent planning, and durable scheduled
 workflows that keep running in the cloud after the app is closed.
 
-This repository is at **Phase 0 - architecture and project initialization**.
-It currently contains design documents and the monorepo contract. No
-application code has been implemented yet, and nothing here claims to work
-that has not been built.
+This repository is under active development: the cloud API, database, Android
+client, local scheduling, memory, push, integrations, planning, proactive
+suggestions, multi-agent orchestration and long-running projects are
+implemented (M1-M16). See `docs/development-roadmap.md` and each service README.
 
 ## Principles
 
@@ -63,13 +63,12 @@ Blitz/
 | Secure tool gateway | Registry, permissions, durable execution records, append-only audit, 3 read-only tools (M4A) |
 | Durable workflow engine | Planner, state machines, fenced worker, recovery, approvals (M4B) |
 | Scheduling and cloud automation | Automations, HMAC dispatch, notifications, device command contract (M4C) |
-| Android app | Compose client, auth, chat/SSE, voice, activity, approvals, notifications, device commands (M5) |
+| Android app | Compose client with the Neon Rain cyberpunk UI, auth, chat/SSE, voice, activity, approvals, notifications, memory, scheduling, projects (M5-M16) |
 | Local actions | Deterministic local intents, Room schedules, AlarmManager, recurring alarms/reminders, account isolation, boot recovery (M6/M7) |
-| Full multi-agent graph | Not started (later milestone) |
-| Durable execution engine | Not started (M4) |
-| Android app | Not started (M5) |
-| Integrations and approvals UI | Not started (M6) |
-| Hardening / beta | Not started (M7-M8) |
+| Multi-agent orchestration | Bounded planning/research/analysis/verification graph (M13) |
+| Long-running projects | Durable project/task graph with verification (M14) |
+| Integrations and approvals UI | Google Calendar/Gmail connection and approval centre (M10) |
+| Hardening / beta | M16 complete; M17 (Windows desktop) pending toolchain |
 
 ## Environment requirements (by milestone)
 
@@ -90,5 +89,6 @@ Android app or in source control.
 
 ## Next step
 
-M4C is complete. The next milestone awaits review - see
+M16 is complete and pushed (`2356e5c`). M17 (Windows desktop) awaits a
+Tauri-capable environment; Android-only development continues - see
 `docs/development-roadmap.md`.
