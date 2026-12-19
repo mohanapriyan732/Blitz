@@ -288,6 +288,13 @@ Access to production logs is limited to operators.
   notification from FastAPI before displaying it.
 - FCM service-account credentials are server-only; Android holds only
   `google-services.json` (public project config).
+- Google OAuth tokens are AES-256-GCM encrypted at rest with a server-only key,
+  never returned by the API and never logged. The OAuth callback is protected
+  by a hashed, single-use, expiring state bound to the user who started it.
+- Calendar/email tools are JWT-scoped; `email.send` and `calendar.cancel` are
+  SENSITIVE and require a single-use approval bound to the argument hash.
+- Email bodies are not stored by BLITZ; attachment handling exposes metadata
+  only.
 - A registration token belongs to one device row; token rotation detaches it
   from stale rows so another account cannot receive the push.
 - Push acceptance is never treated as user read; `notifications.read_at` only

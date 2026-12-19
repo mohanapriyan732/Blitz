@@ -11,6 +11,7 @@ import com.blitz.app.notifications.NotificationRepository
 class DeepLinkRouter(private val notifications: NotificationRepository) {
     suspend fun route(target: DeepLinkTarget): String = when (target) {
         DeepLinkTarget.NotificationCentre -> ROUTE_NOTIFICATIONS
+        DeepLinkTarget.Integrations -> ROUTE_INTEGRATIONS
         is DeepLinkTarget.Approval -> ROUTE_APPROVALS
         is DeepLinkTarget.Workflow -> ROUTE_ACTIVITY
         is DeepLinkTarget.Notification -> when (val result = notifications.get(target.id)) {
@@ -34,5 +35,6 @@ class DeepLinkRouter(private val notifications: NotificationRepository) {
         const val ROUTE_ACTIVITY = "activity"
         const val ROUTE_APPROVALS = "approvals"
         const val ROUTE_NOTIFICATIONS = "notifications"
+        const val ROUTE_INTEGRATIONS = "integrations"
     }
 }

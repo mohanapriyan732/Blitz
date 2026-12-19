@@ -25,6 +25,10 @@ class DeepLinksTest {
             DeepLinkTarget.NotificationCentre,
             DeepLinks.parse("blitz://notifications"),
         )
+        assertEquals(
+            DeepLinkTarget.Integrations,
+            DeepLinks.parse("blitz://integrations"),
+        )
     }
 
     @Test
@@ -34,6 +38,7 @@ class DeepLinksTest {
             DeepLinkTarget.Approval(id),
             DeepLinkTarget.Workflow(id),
             DeepLinkTarget.NotificationCentre,
+            DeepLinkTarget.Integrations,
         ).forEach { target ->
             assertEquals(target, DeepLinks.parse(DeepLinks.uri(target)))
         }

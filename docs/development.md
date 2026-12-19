@@ -60,6 +60,18 @@ Push delivery needs a Firebase project; everything else works without it.
 - Delivery retries are bounded (`PUSH_MAX_ATTEMPTS`) with exponential backoff;
   permanent FCM errors clear the invalid device token.
 
+### Google Calendar / Gmail (optional)
+
+1. In Google Cloud Console create an OAuth client of type "Web application"
+   and enable the Calendar API and Gmail API.
+2. Authorized redirect URI: your API's
+   `/v1/integrations/google/callback` (e.g.
+   `http://localhost:8000/v1/integrations/google/callback`).
+3. Set `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
+   `GOOGLE_OAUTH_REDIRECT_URI` and a 32-byte `INTEGRATION_TOKEN_KEY`.
+4. Without these, the app runs normally and the Integrations screen reports
+   that Google integration is not configured.
+
 Run locally:
 
 ```powershell

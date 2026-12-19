@@ -128,7 +128,13 @@ Android-side requirements:
 | `calendar.event.create` | T2 | provider key where supported | Approval required |
 | `email.send` | T2 | **no** | Approval required; never retried after ambiguous failure |
 
-Only the three tools marked **Implemented (M4A)** exist in the running system.
+**Implemented in M10:** `calendar.events` (T0), `calendar.availability` (T0),
+`calendar.create` (T1), `calendar.update` (T1), `calendar.cancel` (T2),
+`email.search` (T0), `email.read` (T0), `email.draft` (T1), `email.send` (T2).
+Integration ownership comes from the JWT; tokens are encrypted at rest and
+never returned to clients.
+
+Only the tools marked **Implemented** exist in the running system.
 Everything else in this table is a planned contract, not an available
 capability.
 

@@ -37,6 +37,8 @@ import com.blitz.app.local.OccurrenceHandler
 import com.blitz.app.local.SystemLocalClock
 import com.blitz.app.memory.ApiMemoryRepository
 import com.blitz.app.memory.MemoryRepository
+import com.blitz.app.integrations.ApiIntegrationRepository
+import com.blitz.app.integrations.IntegrationRepository
 import com.blitz.app.notifications.ApiNotificationRepository
 import com.blitz.app.notifications.NotificationRepository
 import com.blitz.app.push.AndroidPushNotifier
@@ -99,6 +101,7 @@ class AppContainer(context: Context) {
 
     val conversations = ConversationRepository(api, database.dao())
     val memories: MemoryRepository = ApiMemoryRepository(api)
+    val integrations: IntegrationRepository = ApiIntegrationRepository(api)
     val notifications: NotificationRepository = ApiNotificationRepository(api)
     val pushPreferences: NotificationPreferencesRepository =
         ApiNotificationPreferencesRepository(api)

@@ -70,6 +70,7 @@
                 <data android:scheme="blitz" android:host="approval" />
                 <data android:scheme="blitz" android:host="workflow" />
                 <data android:scheme="blitz" android:host="notifications" />
+                <data android:scheme="blitz" android:host="integrations" />
             </intent-filter>
         </activity>
     </application>

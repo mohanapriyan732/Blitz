@@ -554,11 +554,27 @@ UQ `(user_id, provider, external_account_id)`.
 | Column | Type | Notes |
 |---|---|---|
 | `integration_id` | uuid PK FK integrations CASCADE | |
-| `vault_secret_id` | uuid NOT NULL | Supabase Vault reference |
+| `user_id` | uuid FK auth.users | composite owner check |
+| `access_token_enc`, `refresh_token_enc` | bytea | AES-256-GCM, key server-only |
+| `token_expires_at` | timestamptz | refresh before use |
+| `scopes`, `token_type` | text | granted scopes |
 | `created_at`, `updated_at` | timestamptz | |
 
 RLS enabled with **no policies**: no client can read or write it. Only the
-service role (backend) resolves Vault secrets at use time.
+service role (backend) decrypts tokens at use time. `INTEGRATION_TOKEN_KEY` is
+server-only; tokens are never logged or returned.
+
+#### `integration_oauth_states` (service-only)
+
+| Column | Type | Notes |
+|---|---|---|
+| `state_hash` | text PK | SHA-256 of the random state |
+| `user_id` | uuid FK auth.users | who started the flow |
+| `provider`, `scopes` | text | |
+| `expires_at`, `consumed_at` | timestamptz | single-use, short TTL |
+
+The browser callback carries no JWT; the hashed, single-use state row is the
+only link to the authenticated user who started the flow.
 
 #### `provider_usage`
 

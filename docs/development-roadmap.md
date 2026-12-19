@@ -310,8 +310,16 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M10** (pending review) - cloud/device action parity and integration
-surfaces.
+Next: **M11** (pending review) - advanced natural-language planning.
+
+M10 outcome: Google Calendar and Gmail integration foundation - OAuth with
+single-use hashed state, AES-256-GCM token storage, refresh/revoke lifecycle,
+provider abstraction, Calendar/Gmail REST clients, owner-scoped integration
+API, nine typed tools through the existing registry/gateway (send and cancel
+SENSITIVE with approvals), Android connection UI and deep-link return, and 420
+backend tests (2 provider smoke tests skipped) plus 169 Android JVM tests.
+Real Google OAuth/Calendar/Gmail calls were not tested (no credentials); the
+provider HTTP layer is covered with a mocked transport and deterministic fakes.
 
 M9 outcome: durable FCM push delivery on the M4C notification foundation -
 per-device outbox, signed push tick, retry/backoff/dead-letter, invalid-token

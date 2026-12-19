@@ -129,6 +129,10 @@ private data class FakeApi(val sse: String, val errorCode: Int? = null) : BlitzA
     override suspend fun updateMemoryPreferences(
         body: com.blitz.app.data.model.MemoryPreferencesUpdate,
     ) = TODO()
+    override suspend fun integrations() =
+        response(emptyList<com.blitz.app.data.model.Integration>())
+    override suspend fun authorizeGoogle() = TODO()
+    override suspend fun disconnectIntegration(id: String) = voidResponse()
 }
 
 private fun voidResponse(): Response<Void> = Response.success(null)

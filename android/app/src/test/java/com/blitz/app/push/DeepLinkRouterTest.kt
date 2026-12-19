@@ -71,6 +71,10 @@ class DeepLinkRouterTest {
             DeepLinkRouter.ROUTE_NOTIFICATIONS,
             router.route(DeepLinkTarget.NotificationCentre),
         )
+        assertEquals(
+            DeepLinkRouter.ROUTE_INTEGRATIONS,
+            router.route(DeepLinkTarget.Integrations),
+        )
     }
 }
 

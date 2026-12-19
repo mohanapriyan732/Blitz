@@ -99,6 +99,28 @@ class PushTokenUpdate(ContractModel):
 
 
 # ---------------------------------------------------------------------------
+# Integrations (M10)
+# ---------------------------------------------------------------------------
+
+
+class IntegrationResponse(ContractModel):
+    """Public integration view. OAuth tokens are never returned."""
+
+    id: uuid.UUID
+    provider: str
+    external_email: str | None = None
+    scopes: list[str] = Field(default_factory=list)
+    status: str
+    connected_at: datetime
+    updated_at: datetime
+
+
+class IntegrationAuthorizeResponse(ContractModel):
+    authorization_url: str
+    expires_at: datetime
+
+
+# ---------------------------------------------------------------------------
 # Conversations and messages
 # ---------------------------------------------------------------------------
 

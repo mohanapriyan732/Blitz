@@ -212,3 +212,11 @@ existing Graphite / Midnight Navy / Electric Cobalt theme in both modes.
 `MemoryViewModel` is covered by JVM tests with a fake repository (load, filter,
 search, edit, archive, delete, clear-all confirmation, preference persistence,
 error/retry, inferred metadata). No Compose UI instrumentation test was run.
+
+## Integrations (M10)
+
+Settings → Integrations connects a Google account. The screen lists connection
+status and account email, opens the OAuth URL in the system browser, refreshes
+on return, and disconnects with confirmation. Tokens never reach Android; the
+`blitz://integrations` deep link returns from the browser. `IntegrationsViewModel`
+is covered by JVM tests with a fake repository.

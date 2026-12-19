@@ -9,6 +9,8 @@ import com.blitz.app.data.model.ChatResponse
 import com.blitz.app.data.model.Conversation
 import com.blitz.app.data.model.DeviceCommand
 import com.blitz.app.data.model.DeviceCreate
+import com.blitz.app.data.model.Integration
+import com.blitz.app.data.model.IntegrationAuthorize
 import com.blitz.app.data.model.DeviceAck
 import com.blitz.app.data.model.Me
 import com.blitz.app.data.model.Memory
@@ -190,6 +192,15 @@ interface BlitzApi {
     suspend fun updateMemoryPreferences(
         @Body body: MemoryPreferencesUpdate,
     ): Response<MemoryPreferences>
+
+    @GET("v1/integrations")
+    suspend fun integrations(): Response<List<Integration>>
+
+    @POST("v1/integrations/google/authorize")
+    suspend fun authorizeGoogle(): Response<IntegrationAuthorize>
+
+    @DELETE("v1/integrations/{id}")
+    suspend fun disconnectIntegration(@Path("id") id: String): Response<Void>
 }
 
 object NetworkModule {

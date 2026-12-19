@@ -269,6 +269,24 @@ Rules:
 `importance` 1-5. The owner always comes from the verified JWT; `user_id` is
 not accepted in any body. Cross-user ids return `404`.
 
+### Integrations (M10)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/integrations` | Connected accounts of the caller. Tokens are never returned. |
+| POST | `/v1/integrations/google/authorize` | Returns `{authorization_url, expires_at}` for the system browser. `503` when OAuth is not configured. |
+| GET | `/v1/integrations/google/callback` | Browser redirect target (no JWT). Identity comes from the single-use hashed `state`; returns an HTML page linking back to `blitz://integrations`. |
+| DELETE | `/v1/integrations/{integration_id}` | Revoke the provider token, delete stored credentials, mark the row revoked. `204`; `404` if not owned. |
+
+Token exchange, refresh and revocation happen server-side. `INTEGRATION_TOKEN_KEY`
+encrypts tokens at rest; `google_oauth_*` settings configure the OAuth client.
+The callback is state-protected (SHA-256 hash, single use, short TTL) and replays
+are rejected.
+
+Google tools (permission tiers in the tool registry): `calendar.events`,
+`calendar.availability`, `calendar.create`, `calendar.update`, `calendar.cancel`
+(approval), `email.search`, `email.read`, `email.draft`, `email.send` (approval).
+
 ### Tools (M4A)
 
 | Method | Path | Description |

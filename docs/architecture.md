@@ -270,6 +270,27 @@ validates the shape, preserves the destination while signed out, fetches the
 resource through the JWT-scoped API after sign-in, and falls back to the
 notification centre for missing/unauthorized resources.
 
+### 5.6 Google integrations (M10)
+
+```
+Android -> POST /v1/integrations/google/authorize (JWT)
+        -> browser -> Google consent
+        -> GET /v1/integrations/google/callback?code&state (no JWT)
+           -> consume hashed single-use state (owner)
+           -> exchange code, read account identity
+           -> store integration + AES-GCM-encrypted tokens
+        -> blitz://integrations -> Android refreshes status
+
+Tool call -> ToolGateway -> permission/approval -> executor
+          -> IntegrationService.access_token (refresh if needed)
+          -> Google Calendar / Gmail REST
+```
+
+The LLM can only call registered tools with typed arguments. Sending mail and
+cancelling events are SENSITIVE tier: the gateway requires a single-use
+approval bound to the exact argument hash. Integration tokens never leave the
+server; Android only sees connection status and the account email.
+
 ### 5.4 Conversation engine (M3)
 
 The implemented path is a typed service pipeline, not yet a multi-agent graph:

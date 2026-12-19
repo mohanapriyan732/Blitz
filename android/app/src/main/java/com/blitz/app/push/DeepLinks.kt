@@ -15,6 +15,7 @@ sealed interface DeepLinkTarget {
     data class Approval(val id: String) : DeepLinkTarget
     data class Workflow(val executionId: String) : DeepLinkTarget
     data object NotificationCentre : DeepLinkTarget
+    data object Integrations : DeepLinkTarget
 }
 
 object DeepLinks {
@@ -30,6 +31,7 @@ object DeepLinks {
         fun singleId(): String? = segments.singleOrNull()?.takeIf(UUID_PATTERN::matches)
         return when (uri.host?.lowercase()) {
             "notifications" -> if (segments.isEmpty()) DeepLinkTarget.NotificationCentre else null
+            "integrations" -> if (segments.isEmpty()) DeepLinkTarget.Integrations else null
             "notification" -> singleId()?.let(DeepLinkTarget::Notification)
             "approval" -> singleId()?.let(DeepLinkTarget::Approval)
             "workflow" -> singleId()?.let(DeepLinkTarget::Workflow)
@@ -42,5 +44,6 @@ object DeepLinks {
         is DeepLinkTarget.Approval -> "$SCHEME://approval/${target.id}"
         is DeepLinkTarget.Workflow -> "$SCHEME://workflow/${target.executionId}"
         DeepLinkTarget.NotificationCentre -> "$SCHEME://notifications"
+        DeepLinkTarget.Integrations -> "$SCHEME://integrations"
     }
 }

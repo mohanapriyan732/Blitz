@@ -80,6 +80,13 @@ class Settings:
     push_max_backoff_seconds: int = 3_600
     push_lease_seconds: int = 120
 
+    # Google Calendar / Gmail integration (M10). Server-only.
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
+    google_oauth_redirect_uri: str = ""
+    integration_token_key: str = ""
+    integration_oauth_state_ttl_seconds: int = 600
+
     # Workflow execution (M4B).
     workflow_lease_seconds: int = 900
     workflow_recovery_limit: int = 5
@@ -161,6 +168,11 @@ def get_settings() -> Settings:
         push_backoff_seconds=_int_env("PUSH_BACKOFF_SECONDS", 30),
         push_max_backoff_seconds=_int_env("PUSH_MAX_BACKOFF_SECONDS", 3_600),
         push_lease_seconds=_int_env("PUSH_LEASE_SECONDS", 120),
+        google_oauth_client_id=os.getenv("GOOGLE_OAUTH_CLIENT_ID", ""),
+        google_oauth_client_secret=os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", ""),
+        google_oauth_redirect_uri=os.getenv("GOOGLE_OAUTH_REDIRECT_URI", ""),
+        integration_token_key=os.getenv("INTEGRATION_TOKEN_KEY", ""),
+        integration_oauth_state_ttl_seconds=_int_env("INTEGRATION_OAUTH_STATE_TTL_SECONDS", 600),
         workflow_lease_seconds=_int_env("WORKFLOW_LEASE_SECONDS", 900),
         workflow_recovery_limit=_int_env("WORKFLOW_RECOVERY_LIMIT", 5),
         workflow_max_attempts=_int_env("WORKFLOW_MAX_ATTEMPTS", 3),

@@ -17,6 +17,9 @@ from app.agents import Chief
 from app.config import Settings, get_settings
 from app.db import Database
 from app.errors import register_exception_handlers
+from app.integrations.crypto import TokenCipher
+from app.integrations.oauth import OAuthProvider
+from app.integrations.service import IntegrationService
 from app.llm import ProviderRouter, build_provider_router
 from app.middleware import register_middlewares
 from app.rate_limit import InMemoryFixedWindowRateLimiter, RateLimiter
@@ -28,6 +31,7 @@ from app.routers import (
     device_commands,
     devices,
     identity,
+    integrations,
     internal,
     memories,
     messages,
@@ -65,6 +69,8 @@ def create_app(
     llm_router: ProviderRouter | None = None,
     tool_registry: ToolRegistry | None = None,
     fcm_transport: FcmTransport | None = None,
+    integration_provider: OAuthProvider | None = None,
+    integration_cipher: TokenCipher | None = None,
 ) -> FastAPI:
     """Application factory.
 
@@ -152,6 +158,17 @@ def create_app(
             NotificationService(db, push=push_service) if resolved is not None else None
         )
         app.state.notification_service = notification_service
+        integration_service = (
+            IntegrationService(
+                db,
+                resolved,
+                provider=integration_provider,
+                cipher=integration_cipher,
+            )
+            if resolved is not None
+            else None
+        )
+        app.state.integration_service = integration_service
         app.state.device_command_service = (
             DeviceCommandService(db=db, settings=resolved) if resolved is not None else None
         )
@@ -185,6 +202,8 @@ def create_app(
                 await http_client.aclose()
             if push_transport is not None:
                 await push_transport.aclose()
+            if integration_service is not None:
+                await integration_service.aclose()
 
     app = FastAPI(
         title="BLITZ API",
@@ -208,6 +227,7 @@ def create_app(
     app.include_router(messages.router)
     app.include_router(chat.router)
     app.include_router(memories.router)
+    app.include_router(integrations.router)
     app.include_router(tools.router)
     app.include_router(workflows.router)
     app.include_router(approvals.router)
