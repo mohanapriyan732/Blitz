@@ -11,9 +11,28 @@ from tests.fakes import FakeLLMProvider, echo_definition, make_router
 from tests.workflow_helpers import grant
 
 
-def plan_json(steps, *, goal="Do it", feasible=True, explanation=""):
+def plan_json(
+    steps,
+    *,
+    goal="Do it",
+    feasible=True,
+    explanation="",
+    intent="",
+    constraints=None,
+    needs_clarification=False,
+    questions=None,
+):
     return json.dumps(
-        {"goal": goal, "feasible": feasible, "explanation": explanation, "steps": steps}
+        {
+            "goal": goal,
+            "feasible": feasible,
+            "explanation": explanation,
+            "intent": intent,
+            "constraints": constraints or [],
+            "needs_clarification": needs_clarification,
+            "questions": questions or [],
+            "steps": steps,
+        }
     )
 
 
@@ -186,3 +205,79 @@ async def test_client_plan_is_revalidated(db, users, api_settings):
     tampered.steps[0].tool_id = "evil.shell"
     with pytest.raises(PlannerError):
         await planner.revalidate(users["alice"], tampered)
+
+
+async def test_clarification_is_returned_without_steps(db, users, api_settings):
+    provider = FakeLLMProvider(
+        script=[
+            plan_json(
+                [],
+                needs_clarification=True,
+                questions=["What time?"],
+                intent="schedule",
+            )
+        ]
+    )
+    planner = await planner_for(db, api_settings, provider)
+
+    plan = await planner.propose(users["alice"], "remind me")
+
+    assert plan.needs_clarification is True
+    assert plan.questions == ["What time?"]
+    assert plan.steps == []
+    assert plan.intent == "schedule"
+
+
+async def test_risk_and_approval_metadata_are_computed(db, users, api_settings):
+    await grant(db, users["alice"], "calendar.cancel")
+    provider = FakeLLMProvider(
+        script=[plan_json([raw_step(1, "calendar.cancel", {"event_id": "e1"})])]
+    )
+    planner = await planner_for(db, api_settings, provider)
+
+    plan = await planner.propose(users["alice"], "cancel it")
+
+    assert plan.risk_level == "high"
+    assert plan.approval_steps == [1]
+    assert plan.steps[0].requires_approval is True
+
+
+async def test_constraints_are_bounded(db, users, api_settings):
+    await grant(db, users["alice"], "system.get_current_time")
+    provider = FakeLLMProvider(script=[plan_json([raw_step(1)], constraints=["x" * 400] * 12)])
+    planner = await planner_for(db, api_settings, provider)
+
+    plan = await planner.propose(users["alice"], "do it")
+
+    assert len(plan.constraints) == 10
+    assert all(len(constraint) <= 300 for constraint in plan.constraints)
+
+
+async def test_prompt_includes_current_time(db, users, api_settings):
+    await grant(db, users["alice"], "system.get_current_time")
+    provider = FakeLLMProvider(script=[plan_json([raw_step(1)])])
+    planner = await planner_for(db, api_settings, provider)
+
+    await planner.propose(users["alice"], "what time is it")
+
+    assert "Current UTC time:" in provider.requests[-1].messages[-1].content
+
+
+async def test_clarify_uses_stored_questions_and_answers(db, users, api_settings):
+    await grant(db, users["alice"], "system.get_current_time")
+    provider = FakeLLMProvider(script=[plan_json([raw_step(1)])])
+    planner = await planner_for(db, api_settings, provider)
+
+    plan = await planner.clarify(users["alice"], "what time is it", ["Which day?"], ["tomorrow"])
+
+    assert plan.feasible is True
+    content = provider.requests[-1].messages[-1].content
+    assert "Which day?" in content
+    assert "tomorrow" in content
+
+
+async def test_clarification_without_questions_is_rejected(db, users, api_settings):
+    provider = FakeLLMProvider(script=[plan_json([], needs_clarification=True, questions=[])])
+    planner = await planner_for(db, api_settings, provider)
+    with pytest.raises(PlannerError):
+        await planner.propose(users["alice"], "remind me")

@@ -364,6 +364,13 @@ class WorkflowPlanResponse(ContractModel):
     goal: str
     explanation: str = ""
     steps: list[WorkflowPlanStep] = Field(default_factory=list)
+    # M11 planning metadata (backward compatible defaults).
+    intent: str = ""
+    constraints: list[str] = Field(default_factory=list)
+    risk_level: str = "low"
+    approval_steps: list[int] = Field(default_factory=list)
+    needs_clarification: bool = False
+    questions: list[str] = Field(default_factory=list)
 
 
 class WorkflowCreate(ContractModel):
@@ -413,6 +420,31 @@ class WorkflowExecutionResponse(ContractModel):
     finished_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class PlanDraftResponse(ContractModel):
+    """Persisted preview: ready, awaiting clarification, executed or discarded."""
+
+    id: uuid.UUID
+    status: str
+    request: str
+    plan: WorkflowPlanResponse
+    questions: list[str] = Field(default_factory=list)
+    answers: list[str] = Field(default_factory=list)
+    workflow_id: uuid.UUID | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class PlanClarifyRequest(ContractModel):
+    """One answer per stored question, in order."""
+
+    answers: list[str] = Field(min_length=1, max_length=5)
+
+
+class PlanExecutionResponse(ContractModel):
+    workflow_id: uuid.UUID
+    execution: WorkflowExecutionResponse
 
 
 class ApprovalResponse(ContractModel):

@@ -22,6 +22,10 @@ import com.blitz.app.data.model.Message
 import com.blitz.app.data.model.NotificationPreferences
 import com.blitz.app.data.model.NotificationPreferencesUpdate
 import com.blitz.app.data.model.Page
+import com.blitz.app.data.model.PlanClarifyRequest
+import com.blitz.app.data.model.PlanDraft
+import com.blitz.app.data.model.PlanExecution
+import com.blitz.app.data.model.PlanPreviewRequest
 import com.blitz.app.data.model.PushTokenUpdate
 import com.blitz.app.data.model.StreamError
 import com.blitz.app.data.model.Workflow
@@ -201,6 +205,30 @@ interface BlitzApi {
 
     @DELETE("v1/integrations/{id}")
     suspend fun disconnectIntegration(@Path("id") id: String): Response<Void>
+
+    @POST("v1/plans/preview")
+    suspend fun previewPlan(@Body body: PlanPreviewRequest): Response<PlanDraft>
+
+    @GET("v1/plans")
+    suspend fun plans(
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0,
+    ): Response<Page<PlanDraft>>
+
+    @GET("v1/plans/{id}")
+    suspend fun plan(@Path("id") id: String): Response<PlanDraft>
+
+    @POST("v1/plans/{id}/clarify")
+    suspend fun clarifyPlan(
+        @Path("id") id: String,
+        @Body body: PlanClarifyRequest,
+    ): Response<PlanDraft>
+
+    @POST("v1/plans/{id}/execute")
+    suspend fun executePlan(@Path("id") id: String): Response<PlanExecution>
+
+    @DELETE("v1/plans/{id}")
+    suspend fun discardPlan(@Path("id") id: String): Response<Void>
 }
 
 object NetworkModule {

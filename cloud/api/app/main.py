@@ -22,6 +22,7 @@ from app.integrations.oauth import OAuthProvider
 from app.integrations.service import IntegrationService
 from app.llm import ProviderRouter, build_provider_router
 from app.middleware import register_middlewares
+from app.planning.service import PlanningService
 from app.rate_limit import InMemoryFixedWindowRateLimiter, RateLimiter
 from app.routers import (
     approvals,
@@ -36,6 +37,7 @@ from app.routers import (
     memories,
     messages,
     notifications,
+    plans,
     system,
     tools,
     workflows,
@@ -144,6 +146,17 @@ def create_app(
         app.state.workflow_service = (
             WorkflowService(db=db, planner=planner) if resolved is not None else None
         )
+        app.state.planning_service = (
+            PlanningService(
+                db=db,
+                planner=planner,
+                workflows=app.state.workflow_service,
+            )
+            if resolved is not None
+            and planner is not None
+            and app.state.workflow_service is not None
+            else None
+        )
         app.state.approval_service = ApprovalService(db) if resolved is not None else None
         push_transport = fcm_transport
         if resolved is not None and push_transport is None:
@@ -234,6 +247,7 @@ def create_app(
     app.include_router(internal.router)
     app.include_router(automations.router)
     app.include_router(notifications.router)
+    app.include_router(plans.router)
     app.include_router(device_commands.router)
     return app
 

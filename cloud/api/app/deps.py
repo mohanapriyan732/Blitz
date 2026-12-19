@@ -10,6 +10,7 @@ from app.contracts.api import PaginationParams
 from app.db import Database
 from app.errors import ApiError, ErrorCode
 from app.integrations.service import IntegrationService
+from app.planning.service import PlanningService
 from app.services.memory import MemoryService
 from app.services.push import PushService
 from app.tools.gateway import ToolGateway
@@ -55,6 +56,18 @@ def get_integration_service(request: Request) -> IntegrationService:
 
 
 IntegrationServiceDep = Annotated[IntegrationService, Depends(get_integration_service)]
+
+
+def get_planning_service(request: Request) -> PlanningService:
+    service = getattr(request.app.state, "planning_service", None)
+    if service is None:
+        raise ApiError(
+            503, ErrorCode.SERVICE_UNAVAILABLE, "The planning service is not configured."
+        )
+    return service
+
+
+PlanningServiceDep = Annotated[PlanningService, Depends(get_planning_service)]
 
 
 def get_tool_registry(request: Request) -> ToolRegistry:

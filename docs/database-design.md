@@ -576,8 +576,22 @@ server-only; tokens are never logged or returned.
 The browser callback carries no JWT; the hashed, single-use state row is the
 only link to the authenticated user who started the flow.
 
-#### `provider_usage`
+#### `plan_drafts` (M11)
 
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | |
+| `user_id` | uuid FK auth.users | owner from JWT |
+| `request` | text NOT NULL | original instruction, 3-2000 chars |
+| `status` | text NOT NULL | needs_clarification/ready/executed/discarded |
+| `plan` | jsonb NOT NULL | validated `WorkflowPlanResponse` |
+| `questions`, `answers` | jsonb arrays | clarification round-trip |
+| `workflow_id` | uuid FK workflows SET NULL | attached once, atomically |
+| `created_at`, `updated_at` | timestamptz | |
+
+RLS: owner-only select; no client write policy (FastAPI owns writes). Drafts are the durable boundary between the LLM proposal and explicit execution.
+
+#### `provider_usage`
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid PK | |

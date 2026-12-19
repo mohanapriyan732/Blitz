@@ -220,3 +220,12 @@ status and account email, opens the OAuth URL in the system browser, refreshes
 on return, and disconnects with confirmation. Tokens never reach Android; the
 `blitz://integrations` deep link returns from the browser. `IntegrationsViewModel`
 is covered by JVM tests with a fake repository.
+
+## Planning (M11)
+
+Settings → Plan a task opens a plan-preview screen: enter a request, preview the
+validated plan (goal, intent, risk, constraints, steps, dependencies, approval
+steps), answer clarification questions if BLITZ needs more information, then
+explicitly run or discard it. Nothing executes before confirmation, and
+execution goes through the durable workflow engine. `PlanningViewModel` is
+covered by JVM tests with a fake repository.

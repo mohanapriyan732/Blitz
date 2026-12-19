@@ -133,6 +133,18 @@ private data class FakeApi(val sse: String, val errorCode: Int? = null) : BlitzA
         response(emptyList<com.blitz.app.data.model.Integration>())
     override suspend fun authorizeGoogle() = TODO()
     override suspend fun disconnectIntegration(id: String) = voidResponse()
+    override suspend fun previewPlan(
+        body: com.blitz.app.data.model.PlanPreviewRequest,
+    ) = TODO()
+    override suspend fun plans(limit: Int, offset: Int) =
+        response(Page<com.blitz.app.data.model.PlanDraft>())
+    override suspend fun plan(id: String) = TODO()
+    override suspend fun clarifyPlan(
+        id: String,
+        body: com.blitz.app.data.model.PlanClarifyRequest,
+    ) = TODO()
+    override suspend fun executePlan(id: String) = TODO()
+    override suspend fun discardPlan(id: String) = voidResponse()
 }
 
 private fun voidResponse(): Response<Void> = Response.success(null)

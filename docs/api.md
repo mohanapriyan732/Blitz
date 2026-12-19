@@ -287,6 +287,23 @@ Google tools (permission tiers in the tool registry): `calendar.events`,
 `calendar.availability`, `calendar.create`, `calendar.update`, `calendar.cancel`
 (approval), `email.search`, `email.read`, `email.draft`, `email.send` (approval).
 
+### Planning (M11)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/v1/plans/preview` | One LLM call. Body `{"instruction": "..."}`. Returns a persisted `PlanDraftResponse` (plan or clarification questions). |
+| GET | `/v1/plans` | The caller's drafts, paginated. |
+| GET | `/v1/plans/{plan_id}` | One owned draft. |
+| POST | `/v1/plans/{plan_id}/clarify` | One additional LLM call. Body `{"answers": [...]}` (one per question). |
+| POST | `/v1/plans/{plan_id}/execute` | No LLM call: revalidates the stored plan and starts a durable workflow. Returns `{workflow_id, execution}`. |
+| DELETE | `/v1/plans/{plan_id}` | Discard a non-executed draft. `204`. |
+
+A plan response includes `intent`, `constraints`, `risk_level`,
+`approval_steps`, `needs_clarification` and `questions`. Risk is computed
+server-side from tool definitions. Execution goes through the same validated
+`WorkflowService`/worker/gateway path, so permissions and approvals are never
+bypassed.
+
 ### Tools (M4A)
 
 | Method | Path | Description |

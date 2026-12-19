@@ -310,7 +310,15 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M11** (pending review) - advanced natural-language planning.
+Next: **M12** (pending review) - proactive intelligence.
+
+M11 outcome: advanced planning on the M4B engine - intent/constraint
+extraction, current-time-aware prompts, bounded questions when essential
+information is missing, persisted plan previews with a clarification
+round-trip, server-computed risk and approval lists, atomic claim plus
+confirm-to-execute with zero extra LLM calls, owner-scoped API and an Android
+plan-preview screen. Verified by backend tests against real PostgreSQL and
+Android JVM tests; no real provider call is required for execution.
 
 M10 outcome: Google Calendar and Gmail integration foundation - OAuth with
 single-use hashed state, AES-256-GCM token storage, refresh/revoke lifecycle,

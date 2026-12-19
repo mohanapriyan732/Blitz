@@ -291,6 +291,20 @@ cancelling events are SENSITIVE tier: the gateway requires a single-use
 approval bound to the exact argument hash. Integration tokens never leave the
 server; Android only sees connection status and the account email.
 
+### 5.7 Planning (M11)
+
+```
+Android -> POST /v1/plans/preview -> one LLM call -> validated plan
+        -> plan_drafts row (ready | needs_clarification)
+        -> optional POST /clarify -> one additional LLM call
+        -> POST /execute -> WorkflowService revalidates (no LLM)
+        -> durable workflow/execution -> worker -> ToolGateway
+```
+
+Risk is computed server-side from tool definitions; approvals are identified
+per step. The planner never executes, and an executed plan is claimed
+atomically so concurrent confirmations cannot create two executions.
+
 ### 5.4 Conversation engine (M3)
 
 The implemented path is a typed service pipeline, not yet a multi-agent graph:

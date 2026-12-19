@@ -21,7 +21,11 @@ from app.llm import (
     ProviderRouter,
 )
 from app.repositories import provider_usage, tool_permissions
-from app.tools.base import ToolPermissionDecision, ToolPermissionRecord
+from app.tools.base import (
+    ToolPermissionDecision,
+    ToolPermissionRecord,
+    ToolRiskLevel,
+)
 from app.tools.hashing import argument_hash
 from app.tools.permissions import evaluate_permission
 from app.tools.registry import ToolNotFound, ToolRegistry
@@ -29,6 +33,21 @@ from app.tools.registry import ToolNotFound, ToolRegistry
 logger = logging.getLogger("blitz.workflows.planner")
 
 MAX_PLAN_STEPS = 8
+MAX_CONSTRAINTS = 10
+MAX_QUESTIONS = 3
+
+_RISK_RANK = {
+    ToolRiskLevel.LOW: 1,
+    ToolRiskLevel.MEDIUM: 2,
+    ToolRiskLevel.HIGH: 3,
+    ToolRiskLevel.CRITICAL: 4,
+}
+_RISK_NAME = {
+    1: "low",
+    2: "medium",
+    3: "high",
+    4: "critical",
+}
 
 
 class PlannerError(Exception):
@@ -52,13 +71,29 @@ class PlanDraft(BaseModel):
     feasible: bool = True
     explanation: str = Field(default="", max_length=1000)
     steps: list[PlannedStep] = Field(default_factory=list)
+    # M11: planning metadata. Risk is recomputed server-side from tool
+    # definitions, never trusted from the model.
+    intent: str = Field(default="", max_length=100)
+    constraints: list[str] = Field(default_factory=list)
+    needs_clarification: bool = False
+    questions: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _feasible_shape(self):
-        if self.feasible and not self.steps:
-            raise ValueError("a feasible plan needs at least one step")
         if len(self.steps) > MAX_PLAN_STEPS:
             raise ValueError("too many steps")
+        if self.needs_clarification:
+            if self.steps:
+                raise ValueError("a clarification request cannot contain steps")
+            if not self.questions:
+                raise ValueError("a clarification request needs questions")
+            if len(self.questions) > MAX_QUESTIONS:
+                raise ValueError("too many questions")
+            return self
+        if self.questions:
+            raise ValueError("questions require needs_clarification")
+        if self.feasible and not self.steps:
+            raise ValueError("a feasible plan needs at least one step")
         return self
 
 
@@ -73,9 +108,19 @@ Rules:
 - Dependencies must be acyclic and reference existing steps.
 - Never invent tools or capabilities.
 - You are planning only: you cannot execute anything.
+- Extract the intent (a few words) and concrete constraints (deadline, time
+  window, budget, people, location) stated or clearly implied by the request.
+- Resolve relative dates ("tomorrow", "next week") against the current UTC time
+  given to you. Never invent a date or timezone the user did not imply; ask
+  instead.
+- If essential information is missing (time, recipient, which item, target
+  date), set needs_clarification=true and ask at most 3 short questions.
+  Do NOT guess and do NOT return steps in that case.
 
 Return ONLY JSON:
 {"goal": string, "feasible": boolean, "explanation": string,
+ "intent": string, "constraints": [string],
+ "needs_clarification": boolean, "questions": [string],
  "steps": [{"sequence": int, "tool_id": string, "arguments": object,
             "depends_on": [int], "reason": string}]}
 If the request cannot be handled with the listed tools, set feasible=false,
@@ -102,6 +147,28 @@ class WorkflowPlanner:
         return self._settings.workflow_max_attempts
 
     async def propose(self, user_id, instruction: str) -> WorkflowPlanResponse:
+        return await self._generate(user_id, instruction)
+
+    async def clarify(
+        self,
+        user_id,
+        request_text: str,
+        questions: list[str],
+        answers: list[str],
+    ) -> WorkflowPlanResponse:
+        """One additional bounded LLM call using the stored questions/answers."""
+        pairs = "\n".join(
+            f"Q: {question}\nA: {answer}"
+            for question, answer in zip(questions, answers, strict=False)
+        )
+        instruction = (
+            f"Original request:\n<request>{request_text}</request>\n\n"
+            f"Clarification answers:\n{pairs}\n\n"
+            "Produce the final plan now. Do not repeat the questions."
+        )
+        return await self._generate(user_id, instruction)
+
+    async def _generate(self, user_id, instruction: str) -> WorkflowPlanResponse:
         async with self._db.connection() as conn:
             permission_rows = await tool_permissions.list_for_user(conn, user_id)
         permissions = {row.tool_id: row for row in permission_rows}
@@ -118,7 +185,10 @@ class WorkflowPlanner:
             messages=[
                 ChatMessage(
                     role="user",
-                    content=(f"<request>{instruction}</request>\n\nAvailable tools:\n{catalog}"),
+                    content=(
+                        f"Current UTC time: {datetime.now(UTC).isoformat()}\n"
+                        f"<request>{instruction}</request>\n\nAvailable tools:\n{catalog}"
+                    ),
                 )
             ],
             temperature=0.2,
@@ -133,6 +203,22 @@ class WorkflowPlanner:
         await self._record_attempts(user_id, attempts)
 
         draft = _parse_draft(response.text)
+        intent = draft.intent.strip()[:100]
+        constraints = _clean_constraints(draft.constraints)
+        if draft.needs_clarification:
+            questions = [question.strip()[:300] for question in draft.questions if question.strip()]
+            if not questions:
+                raise PlannerError("The planner returned an empty question.")
+            return WorkflowPlanResponse(
+                feasible=True,
+                goal=draft.goal,
+                explanation=draft.explanation,
+                steps=[],
+                intent=intent,
+                constraints=constraints,
+                needs_clarification=True,
+                questions=questions[:MAX_QUESTIONS],
+            )
         if not draft.feasible:
             return WorkflowPlanResponse(
                 feasible=False,
@@ -140,6 +226,8 @@ class WorkflowPlanner:
                 explanation=draft.explanation
                 or "This request cannot be handled with the available tools yet.",
                 steps=[],
+                intent=intent,
+                constraints=constraints,
             )
         return self.validate_steps(
             user_id,
@@ -149,6 +237,8 @@ class WorkflowPlanner:
                 for step in draft.steps
             ],
             permissions=permissions,
+            intent=intent,
+            constraints=constraints,
         )
 
     async def revalidate(self, user_id, plan: WorkflowPlanResponse) -> WorkflowPlanResponse:
@@ -166,6 +256,8 @@ class WorkflowPlanner:
                 for step in plan.steps
             ],
             permissions=permissions,
+            intent=plan.intent,
+            constraints=plan.constraints,
         )
 
     def validate_steps(
@@ -175,6 +267,8 @@ class WorkflowPlanner:
         goal: str,
         steps: list[tuple[int, str, dict, list[int], str]],
         permissions: dict[str, ToolPermissionRecord],
+        intent: str = "",
+        constraints: list[str] | None = None,
     ) -> WorkflowPlanResponse:
         if not steps:
             raise PlannerError("The plan has no steps.")
@@ -188,6 +282,7 @@ class WorkflowPlanner:
 
         validated: list[WorkflowPlanStep] = []
         now = datetime.now(UTC)
+        max_risk = 1
         for sequence, tool_id, arguments, depends_on, reason in sorted(steps):
             try:
                 registered = self._registry.resolve(tool_id)
@@ -196,6 +291,7 @@ class WorkflowPlanner:
             definition = registered.definition
             if not definition.enabled:
                 raise PlannerError(f"Tool '{tool_id}' is disabled.")
+            max_risk = max(max_risk, _RISK_RANK[definition.risk_level])
             try:
                 parsed = definition.input_model.model_validate(arguments)
             except ValidationError as exc:
@@ -232,7 +328,16 @@ class WorkflowPlanner:
             )
 
         _reject_cycles({step.sequence: set(step.depends_on) for step in validated})
-        return WorkflowPlanResponse(feasible=True, goal=goal, explanation="", steps=validated)
+        return WorkflowPlanResponse(
+            feasible=True,
+            goal=goal,
+            explanation="",
+            steps=validated,
+            intent=intent,
+            constraints=constraints or [],
+            risk_level=_RISK_NAME[max_risk],
+            approval_steps=[step.sequence for step in validated if step.requires_approval],
+        )
 
     async def _record_attempts(self, user_id, attempts) -> None:
         if not attempts:
@@ -244,6 +349,18 @@ class WorkflowPlanner:
                 )
         except Exception:
             logger.warning("planner usage recording failed")
+
+
+def _clean_constraints(values: list[str]) -> list[str]:
+    cleaned: list[str] = []
+    for value in values:
+        text = value.strip()
+        if not text:
+            continue
+        cleaned.append(text[:300])
+        if len(cleaned) >= MAX_CONSTRAINTS:
+            break
+    return cleaned
 
 
 def _parse_draft(text: str) -> PlanDraft:
