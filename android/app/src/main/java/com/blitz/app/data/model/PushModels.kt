@@ -18,6 +18,7 @@ data class NotificationPreferences(
     @SerialName("approval_required") val approvalRequired: Boolean = true,
     val automation: Boolean = true,
     @SerialName("system_alert") val systemAlert: Boolean = true,
+    val proactive: Boolean = true,
     @SerialName("updated_at") val updatedAt: String = "",
 )
 
@@ -35,4 +36,5 @@ data class NotificationPreferencesUpdate(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val automation: Boolean? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     @SerialName("system_alert") val systemAlert: Boolean? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val proactive: Boolean? = null,
 )

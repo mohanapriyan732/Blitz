@@ -80,6 +80,12 @@ class Settings:
     push_max_backoff_seconds: int = 3_600
     push_lease_seconds: int = 120
 
+    # Proactive intelligence (M12).
+    proactive_batch_size: int = 10
+    proactive_min_interval_minutes: int = 15
+    proactive_max_per_run: int = 10
+    proactive_calendar_horizon_days: int = 7
+
     # Google Calendar / Gmail integration (M10). Server-only.
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
@@ -168,6 +174,10 @@ def get_settings() -> Settings:
         push_backoff_seconds=_int_env("PUSH_BACKOFF_SECONDS", 30),
         push_max_backoff_seconds=_int_env("PUSH_MAX_BACKOFF_SECONDS", 3_600),
         push_lease_seconds=_int_env("PUSH_LEASE_SECONDS", 120),
+        proactive_batch_size=_int_env("PROACTIVE_BATCH_SIZE", 10),
+        proactive_min_interval_minutes=_int_env("PROACTIVE_MIN_INTERVAL_MINUTES", 15),
+        proactive_max_per_run=_int_env("PROACTIVE_MAX_PER_RUN", 10),
+        proactive_calendar_horizon_days=_int_env("PROACTIVE_CALENDAR_HORIZON_DAYS", 7),
         google_oauth_client_id=os.getenv("GOOGLE_OAUTH_CLIENT_ID", ""),
         google_oauth_client_secret=os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", ""),
         google_oauth_redirect_uri=os.getenv("GOOGLE_OAUTH_REDIRECT_URI", ""),

@@ -12,11 +12,13 @@ from fastapi import APIRouter, Depends, Header
 from app.contracts import (
     DispatchResponse,
     OpsMetricsResponse,
+    ProactiveTickResponse,
     PushTickResponse,
     WorkerTickResponse,
 )
 from app.deps import (
     OpsDep,
+    ProactiveServiceDep,
     PushServiceDep,
     RetentionDep,
     SchedulerDep,
@@ -71,6 +73,15 @@ async def dispatch_tick(
 async def push_tick(push: PushServiceDep) -> PushTickResponse:
     """Deliver at most one bounded batch of queued push notifications."""
     return await push.tick()
+
+
+@router.post(
+    "/proactive/tick",
+    response_model=ProactiveTickResponse,
+)
+async def proactive_tick(proactive: ProactiveServiceDep) -> ProactiveTickResponse:
+    """Generate bounded, grounded suggestions for users whose run is stale."""
+    return await proactive.tick()
 
 
 @router.get(

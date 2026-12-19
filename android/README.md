@@ -229,3 +229,11 @@ steps), answer clarification questions if BLITZ needs more information, then
 explicitly run or discard it. Nothing executes before confirmation, and
 execution goes through the durable workflow engine. `PlanningViewModel` is
 covered by JVM tests with a fake repository.
+
+## Proactive suggestions (M12)
+
+Settings → Proactive suggestions shows grounded suggestions (approvals,
+workflows, goals/projects, automations, calendar conflicts) with their reason
+and a Dismiss action, plus controls for the master switch, categories, quiet
+hours and the daily push cap. Security boundaries stay server-side; the app
+only calls the authenticated API. `ProactiveViewModel` is covered by JVM tests.

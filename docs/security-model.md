@@ -295,6 +295,10 @@ Access to production logs is limited to operators.
   SENSITIVE and require a single-use approval bound to the argument hash.
 - Email bodies are not stored by BLITZ; attachment handling exposes metadata
   only.
+- Proactive suggestions are informational: they can never send, cancel or
+  purchase. Each carries an auditable reason, is deduplicated and respects
+  master/category switches, quiet hours and a daily cap. A user can disable
+  them entirely; a stored suggestion cannot become an instruction.
 - A registration token belongs to one device row; token rotation detaches it
   from stale rows so another account cannot receive the push.
 - Push acceptance is never treated as user read; `notifications.read_at` only

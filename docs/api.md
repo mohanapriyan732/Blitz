@@ -304,6 +304,22 @@ server-side from tool definitions. Execution goes through the same validated
 `WorkflowService`/worker/gateway path, so permissions and approvals are never
 bypassed.
 
+### Proactive suggestions (M12)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/proactive/suggestions` | The caller's suggestions; `status` = pending/dismissed/expired, paginated. |
+| POST | `/v1/proactive/suggestions/{id}/dismiss` | Dismiss one suggestion. `204`; `404` if not owned. |
+| GET | `/v1/proactive/preferences` | Master switch, category switches, quiet hours and daily cap. |
+| PATCH | `/v1/proactive/preferences` | Update any of those fields. |
+
+Suggestions are derived from durable data (approvals, workflows, goals,
+automations, calendar when connected), carry an auditable `reason`, are
+deduplicated by stable keys and never execute an action. Generation runs from
+the signed `/internal/proactive/tick` (driven by the scheduler Edge Function),
+bounded per tick; pushes respect the `proactive_suggestion` notification
+category, quiet hours and the daily cap.
+
 ### Tools (M4A)
 
 | Method | Path | Description |

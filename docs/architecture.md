@@ -305,6 +305,22 @@ Risk is computed server-side from tool definitions; approvals are identified
 per step. The planner never executes, and an executed plan is claimed
 atomically so concurrent confirmations cannot create two executions.
 
+### 5.8 Proactive suggestions (M12)
+
+```
+scheduler Edge Function -> signed POST /internal/proactive/tick
+  -> bounded batch of users with a stale last_run_at
+  -> grounded sources: approvals, workflows, goal/project memories,
+     automations, calendar (only if connected)
+  -> dedupe by stable key -> proactive_suggestions (reason recorded)
+  -> notification (respecting category, quiet hours, daily cap)
+  -> M9 push outbox -> Android
+```
+
+Suggestions are informational only. They never send email, cancel events or
+change consequential state; the user decides what to do next. Generation
+failures (including calendar provider errors) are isolated per source/user.
+
 ### 5.4 Conversation engine (M3)
 
 The implemented path is a typed service pipeline, not yet a multi-agent graph:

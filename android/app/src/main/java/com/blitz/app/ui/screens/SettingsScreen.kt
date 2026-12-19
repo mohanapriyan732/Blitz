@@ -35,6 +35,7 @@ fun SettingsScreen(
     onOpenMemory: () -> Unit,
     onOpenIntegrations: () -> Unit,
     onOpenPlanner: () -> Unit,
+    onOpenProactive: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -68,6 +69,7 @@ fun SettingsScreen(
         TextButton(onClick = onOpenMemory) { Text("Memory") }
         TextButton(onClick = onOpenIntegrations) { Text("Integrations") }
         TextButton(onClick = onOpenPlanner) { Text("Plan a task") }
+        TextButton(onClick = onOpenProactive) { Text("Proactive suggestions") }
 
         Text("Push notifications", style = MaterialTheme.typography.titleMedium)
         if (!notificationsEnabled) {
@@ -93,6 +95,7 @@ fun SettingsScreen(
             RowSwitch("Approvals", prefs.approvalRequired) { pushVm.setApprovalRequired(it) }
             RowSwitch("Automations", prefs.automation) { pushVm.setAutomation(it) }
             RowSwitch("Important system alerts", prefs.systemAlert) { pushVm.setSystemAlert(it) }
+            RowSwitch("Proactive suggestions", prefs.proactive) { pushVm.setProactive(it) }
         }
         if (pushState.isLoading) Text("Loading push preferences…")
         pushState.error?.let { error ->

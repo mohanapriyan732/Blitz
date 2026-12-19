@@ -6,7 +6,7 @@ schemas agree on a fixture corpus.
 """
 
 import uuid
-from datetime import datetime
+from datetime import datetime, time
 from typing import Any, Literal
 
 from pydantic import (
@@ -543,6 +543,7 @@ class NotificationPreferencesResponse(ContractModel):
     approval_required: bool
     automation: bool
     system_alert: bool
+    proactive: bool = True
     updated_at: datetime
 
 
@@ -553,6 +554,7 @@ class NotificationPreferencesUpdate(ContractModel):
     approval_required: bool | None = None
     automation: bool | None = None
     system_alert: bool | None = None
+    proactive: bool | None = None
 
 
 class PushTickResponse(ContractModel):
@@ -563,6 +565,55 @@ class PushTickResponse(ContractModel):
     retrying: int = 0
     failed: int = 0
     skipped: int = 0
+
+
+# ---------------------------------------------------------------------------
+# Proactive intelligence (M12)
+# ---------------------------------------------------------------------------
+
+
+class ProactivePreferencesResponse(ContractModel):
+    enabled: bool
+    calendar_suggestions: bool
+    approval_suggestions: bool
+    workflow_suggestions: bool
+    goal_suggestions: bool
+    quiet_hours_start: time | None = None
+    quiet_hours_end: time | None = None
+    max_per_day: int
+    updated_at: datetime
+
+
+class ProactivePreferencesUpdate(ContractModel):
+    enabled: bool | None = None
+    calendar_suggestions: bool | None = None
+    approval_suggestions: bool | None = None
+    workflow_suggestions: bool | None = None
+    goal_suggestions: bool | None = None
+    quiet_hours_start: time | None = None
+    quiet_hours_end: time | None = None
+    max_per_day: int | None = Field(default=None, ge=1, le=20)
+
+
+class ProactiveSuggestionResponse(ContractModel):
+    id: uuid.UUID
+    category: str
+    title: str
+    body: str
+    reason: str
+    status: str
+    workflow_id: uuid.UUID | None = None
+    approval_id: uuid.UUID | None = None
+    memory_id: uuid.UUID | None = None
+    expires_at: datetime | None = None
+    notified_at: datetime | None = None
+    created_at: datetime
+
+
+class ProactiveTickResponse(ContractModel):
+    users: int = 0
+    suggestions: int = 0
+    notified: int = 0
 
 
 class DeviceCommandCreate(ContractModel):

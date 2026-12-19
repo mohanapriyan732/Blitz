@@ -11,6 +11,7 @@ from app.db import Database
 from app.errors import ApiError, ErrorCode
 from app.integrations.service import IntegrationService
 from app.planning.service import PlanningService
+from app.proactive.service import ProactiveService
 from app.services.memory import MemoryService
 from app.services.push import PushService
 from app.tools.gateway import ToolGateway
@@ -68,6 +69,18 @@ def get_planning_service(request: Request) -> PlanningService:
 
 
 PlanningServiceDep = Annotated[PlanningService, Depends(get_planning_service)]
+
+
+def get_proactive_service(request: Request) -> ProactiveService:
+    service = getattr(request.app.state, "proactive_service", None)
+    if service is None:
+        raise ApiError(
+            503, ErrorCode.SERVICE_UNAVAILABLE, "Proactive intelligence is not configured."
+        )
+    return service
+
+
+ProactiveServiceDep = Annotated[ProactiveService, Depends(get_proactive_service)]
 
 
 def get_tool_registry(request: Request) -> ToolRegistry:

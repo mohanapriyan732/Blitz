@@ -17,6 +17,7 @@ EVENT_TYPES = {
     "automation_skipped",
     "automation_failed",
     "system_alert",
+    "proactive_suggestion",
 }
 
 

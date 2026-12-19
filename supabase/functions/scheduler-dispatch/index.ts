@@ -29,6 +29,7 @@ interface DispatchSummary {
   worker_ticks: number;
   push_sent: number;
   push_retrying: number;
+  proactive_suggestions: number;
 }
 
 Deno.serve(async (_request: Request): Promise<Response> => {
@@ -46,6 +47,7 @@ Deno.serve(async (_request: Request): Promise<Response> => {
     worker_ticks: 0,
     push_sent: 0,
     push_retrying: 0,
+    proactive_suggestions: 0,
   };
 
   const deadline = Date.now() + MAX_TOTAL_SECONDS * 1000;
@@ -107,6 +109,24 @@ Deno.serve(async (_request: Request): Promise<Response> => {
         summary.push_sent = push.sent ?? 0;
         summary.push_retrying = push.retrying ?? 0;
         summary.failed += push.failed ?? 0;
+      } else {
+        summary.failed += 1;
+      }
+    }
+
+    // Proactive suggestions are generated from durable data, bounded per tick.
+    if (remainingMs() > 0) {
+      const proactivePath = "/internal/proactive/tick";
+      const proactiveHeaders = await signDispatch(SECRET, proactivePath, {}, newNonce());
+      const proactiveResponse = await fetch(`${API_URL}${proactivePath}`, {
+        method: "POST",
+        headers: proactiveHeaders,
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(Math.min(30_000, remainingMs())),
+      });
+      if (proactiveResponse.ok) {
+        const proactiveBody = await proactiveResponse.json();
+        summary.proactive_suggestions = proactiveBody.suggestions ?? 0;
       } else {
         summary.failed += 1;
       }

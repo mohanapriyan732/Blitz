@@ -145,6 +145,14 @@ private data class FakeApi(val sse: String, val errorCode: Int? = null) : BlitzA
     ) = TODO()
     override suspend fun executePlan(id: String) = TODO()
     override suspend fun discardPlan(id: String) = voidResponse()
+    override suspend fun proactiveSuggestions(status: String, limit: Int, offset: Int) =
+        response(Page<com.blitz.app.data.model.ProactiveSuggestion>())
+    override suspend fun dismissSuggestion(id: String) = voidResponse()
+    override suspend fun proactivePreferences() =
+        response(com.blitz.app.data.model.ProactivePreferences())
+    override suspend fun updateProactivePreferences(
+        body: com.blitz.app.data.model.ProactivePreferencesUpdate,
+    ) = TODO()
 }
 
 private fun voidResponse(): Response<Void> = Response.success(null)

@@ -591,6 +591,18 @@ only link to the authenticated user who started the flow.
 
 RLS: owner-only select; no client write policy (FastAPI owns writes). Drafts are the durable boundary between the LLM proposal and explicit execution.
 
+#### `proactive_preferences` / `proactive_suggestions` (M12)
+
+| Table | Purpose | Key constraints |
+|---|---|---|
+| `proactive_preferences` | Per-user switches, quiet hours, daily cap, `last_run_at` | owner PK, max_per_day CHECK, owner-only RLS select, service writes |
+| `proactive_suggestions` | Grounded suggestions with reasons | `UQ (user_id, dedupe_key)`, category/status CHECK, owner-only RLS select, service writes |
+
+Suggestions reference at most one workflow, approval or memory (`on delete set
+null`) and are never an execution record. Quiet hours are evaluated in the
+profile timezone; a notification is only created when preferences, quiet hours
+and the daily cap allow it. Dismissal is user-scoped.
+
 #### `provider_usage`
 | Column | Type | Notes |
 |---|---|---|

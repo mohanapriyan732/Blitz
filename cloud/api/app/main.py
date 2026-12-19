@@ -23,6 +23,7 @@ from app.integrations.service import IntegrationService
 from app.llm import ProviderRouter, build_provider_router
 from app.middleware import register_middlewares
 from app.planning.service import PlanningService
+from app.proactive.service import ProactiveService
 from app.rate_limit import InMemoryFixedWindowRateLimiter, RateLimiter
 from app.routers import (
     approvals,
@@ -38,6 +39,7 @@ from app.routers import (
     messages,
     notifications,
     plans,
+    proactive,
     system,
     tools,
     workflows,
@@ -185,6 +187,11 @@ def create_app(
         app.state.device_command_service = (
             DeviceCommandService(db=db, settings=resolved) if resolved is not None else None
         )
+        app.state.proactive_service = (
+            ProactiveService(db=db, settings=resolved, notifier=notification_service)
+            if resolved is not None
+            else None
+        )
         app.state.scheduler = (
             SchedulerService(db=db, settings=resolved, notifier=notification_service)
             if resolved is not None and notification_service is not None
@@ -248,6 +255,7 @@ def create_app(
     app.include_router(automations.router)
     app.include_router(notifications.router)
     app.include_router(plans.router)
+    app.include_router(proactive.router)
     app.include_router(device_commands.router)
     return app
 

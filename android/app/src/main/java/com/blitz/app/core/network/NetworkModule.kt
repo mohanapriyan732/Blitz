@@ -26,6 +26,9 @@ import com.blitz.app.data.model.PlanClarifyRequest
 import com.blitz.app.data.model.PlanDraft
 import com.blitz.app.data.model.PlanExecution
 import com.blitz.app.data.model.PlanPreviewRequest
+import com.blitz.app.data.model.ProactivePreferences
+import com.blitz.app.data.model.ProactivePreferencesUpdate
+import com.blitz.app.data.model.ProactiveSuggestion
 import com.blitz.app.data.model.PushTokenUpdate
 import com.blitz.app.data.model.StreamError
 import com.blitz.app.data.model.Workflow
@@ -229,6 +232,24 @@ interface BlitzApi {
 
     @DELETE("v1/plans/{id}")
     suspend fun discardPlan(@Path("id") id: String): Response<Void>
+
+    @GET("v1/proactive/suggestions")
+    suspend fun proactiveSuggestions(
+        @Query("status") status: String = "pending",
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0,
+    ): Response<Page<ProactiveSuggestion>>
+
+    @POST("v1/proactive/suggestions/{id}/dismiss")
+    suspend fun dismissSuggestion(@Path("id") id: String): Response<Void>
+
+    @GET("v1/proactive/preferences")
+    suspend fun proactivePreferences(): Response<ProactivePreferences>
+
+    @PATCH("v1/proactive/preferences")
+    suspend fun updateProactivePreferences(
+        @Body body: ProactivePreferencesUpdate,
+    ): Response<ProactivePreferences>
 }
 
 object NetworkModule {

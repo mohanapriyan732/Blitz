@@ -310,7 +310,15 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M12** (pending review) - proactive intelligence.
+Next: **M13** (pending review) - multi-agent orchestration.
+
+M12 outcome: proactive intelligence grounded in durable data - approvals,
+workflow attention, goal/project follow-ups, upcoming automations and calendar
+conflicts, with auditable reasons, stable-key deduplication, per-category and
+master preferences, quiet hours, daily caps and isolated failures. Generation is
+a bounded signed tick (no always-running worker) and reuses the notification and
+push systems. Suggestions never execute actions. Verified with real-PostgreSQL
+backend tests and Android JVM tests; no device or real FCM delivery was tested.
 
 M11 outcome: advanced planning on the M4B engine - intent/constraint
 extraction, current-time-aware prompts, bounded questions when essential

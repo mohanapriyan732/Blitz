@@ -8,7 +8,7 @@ from app.contracts import NotificationPreferencesResponse, NotificationPreferenc
 
 _COLUMNS = (
     "push_enabled, workflow_completed, workflow_failed, approval_required, "
-    "automation, system_alert, updated_at"
+    "automation, system_alert, proactive, updated_at"
 )
 
 # Fixed whitelist: notification type -> preference column.
@@ -20,6 +20,7 @@ _CATEGORY_COLUMN = {
     "automation_skipped": "automation",
     "automation_failed": "automation",
     "system_alert": "system_alert",
+    "proactive_suggestion": "proactive",
 }
 
 
@@ -31,6 +32,7 @@ def _response(row: asyncpg.Record) -> NotificationPreferencesResponse:
         approval_required=row["approval_required"],
         automation=row["automation"],
         system_alert=row["system_alert"],
+        proactive=row["proactive"],
         updated_at=row["updated_at"],
     )
 
@@ -62,16 +64,18 @@ async def update(
         f"""
         insert into public.notification_preferences
             (user_id, push_enabled, workflow_completed, workflow_failed,
-             approval_required, automation, system_alert)
+             approval_required, automation, system_alert, proactive)
         values ($1, coalesce($2, true), coalesce($3, true), coalesce($4, true),
-                coalesce($5, true), coalesce($6, true), coalesce($7, true))
+                coalesce($5, true), coalesce($6, true), coalesce($7, true),
+                coalesce($8, true))
         on conflict (user_id) do update set
             push_enabled = coalesce($2, notification_preferences.push_enabled),
             workflow_completed = coalesce($3, notification_preferences.workflow_completed),
             workflow_failed = coalesce($4, notification_preferences.workflow_failed),
             approval_required = coalesce($5, notification_preferences.approval_required),
             automation = coalesce($6, notification_preferences.automation),
-            system_alert = coalesce($7, notification_preferences.system_alert)
+            system_alert = coalesce($7, notification_preferences.system_alert),
+            proactive = coalesce($8, notification_preferences.proactive)
         returning {_COLUMNS}
         """,
         user_id,
@@ -81,6 +85,7 @@ async def update(
         changes.get("approval_required"),
         changes.get("automation"),
         changes.get("system_alert"),
+        changes.get("proactive"),
     )
     return _response(row)
 

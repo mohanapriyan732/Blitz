@@ -60,6 +60,9 @@ class NotificationPreferencesViewModel(
     fun setSystemAlert(value: Boolean) =
         patch(NotificationPreferencesUpdate(systemAlert = value), "System alerts updated.")
 
+    fun setProactive(value: Boolean) =
+        patch(NotificationPreferencesUpdate(proactive = value), "Proactive notifications updated.")
+
     private fun patch(update: NotificationPreferencesUpdate, message: String) {
         viewModelScope.launch(dispatcher) {
             when (val result = repository.update(update)) {
