@@ -14,6 +14,7 @@ from app.contracts import (
     DispatchResponse,
     OpsMetricsResponse,
     ProactiveTickResponse,
+    ProjectTickResponse,
     PushTickResponse,
     WorkerTickResponse,
 )
@@ -21,6 +22,7 @@ from app.deps import (
     AgentOrchestratorDep,
     OpsDep,
     ProactiveServiceDep,
+    ProjectServiceDep,
     PushServiceDep,
     RetentionDep,
     SchedulerDep,
@@ -93,6 +95,15 @@ async def proactive_tick(proactive: ProactiveServiceDep) -> ProactiveTickRespons
 async def agents_tick(orchestrator: AgentOrchestratorDep) -> AgentTickResponse:
     """Advance bounded agent runs by one durable step each."""
     return await orchestrator.tick()
+
+
+@router.post(
+    "/projects/tick",
+    response_model=ProjectTickResponse,
+)
+async def projects_tick(projects_service: ProjectServiceDep) -> ProjectTickResponse:
+    """Advance bounded projects by at most one durable action each."""
+    return await projects_service.tick()
 
 
 @router.get(

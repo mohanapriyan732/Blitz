@@ -29,6 +29,12 @@ import com.blitz.app.data.model.PlanPreviewRequest
 import com.blitz.app.data.model.ProactivePreferences
 import com.blitz.app.data.model.ProactivePreferencesUpdate
 import com.blitz.app.data.model.ProactiveSuggestion
+import com.blitz.app.data.model.Project
+import com.blitz.app.data.model.ProjectCreateRequest
+import com.blitz.app.data.model.ProjectNoteRequest
+import com.blitz.app.data.model.ProjectTaskNote
+import com.blitz.app.data.model.ProjectTaskRequest
+import com.blitz.app.data.model.ProjectVerifyRequest
 import com.blitz.app.data.model.PushTokenUpdate
 import com.blitz.app.data.model.StreamError
 import com.blitz.app.data.model.Workflow
@@ -250,6 +256,64 @@ interface BlitzApi {
     suspend fun updateProactivePreferences(
         @Body body: ProactivePreferencesUpdate,
     ): Response<ProactivePreferences>
+
+    @GET("v1/projects")
+    suspend fun projects(
+        @Query("limit") limit: Int = 50,
+        @Query("offset") offset: Int = 0,
+    ): Response<Page<Project>>
+
+    @GET("v1/projects/{id}")
+    suspend fun project(@Path("id") id: String): Response<Project>
+
+    @POST("v1/projects")
+    suspend fun createProject(@Body body: ProjectCreateRequest): Response<Project>
+
+    @POST("v1/projects/{id}/tasks")
+    suspend fun addProjectTask(
+        @Path("id") id: String,
+        @Body body: ProjectTaskRequest,
+    ): Response<Project>
+
+    @POST("v1/projects/{id}/tasks/{taskId}/approve")
+    suspend fun approveProjectTask(
+        @Path("id") id: String,
+        @Path("taskId") taskId: String,
+    ): Response<Project>
+
+    @POST("v1/projects/{id}/tasks/{taskId}/complete")
+    suspend fun completeProjectTask(
+        @Path("id") id: String,
+        @Path("taskId") taskId: String,
+        @Body body: ProjectTaskNote,
+    ): Response<Project>
+
+    @POST("v1/projects/{id}/tasks/{taskId}/retry")
+    suspend fun retryProjectTask(
+        @Path("id") id: String,
+        @Path("taskId") taskId: String,
+    ): Response<Project>
+
+    @POST("v1/projects/{id}/pause")
+    suspend fun pauseProject(@Path("id") id: String): Response<Project>
+
+    @POST("v1/projects/{id}/resume")
+    suspend fun resumeProject(@Path("id") id: String): Response<Project>
+
+    @POST("v1/projects/{id}/cancel")
+    suspend fun cancelProject(@Path("id") id: String): Response<Project>
+
+    @POST("v1/projects/{id}/verify")
+    suspend fun verifyProject(
+        @Path("id") id: String,
+        @Body body: ProjectVerifyRequest,
+    ): Response<Project>
+
+    @POST("v1/projects/{id}/notes")
+    suspend fun addProjectNote(
+        @Path("id") id: String,
+        @Body body: ProjectNoteRequest,
+    ): Response<Project>
 }
 
 object NetworkModule {

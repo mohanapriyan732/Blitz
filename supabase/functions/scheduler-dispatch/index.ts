@@ -31,6 +31,7 @@ interface DispatchSummary {
   push_retrying: number;
   proactive_suggestions: number;
   agent_steps: number;
+  project_transitions: number;
 }
 
 Deno.serve(async (_request: Request): Promise<Response> => {
@@ -50,6 +51,7 @@ Deno.serve(async (_request: Request): Promise<Response> => {
     push_retrying: 0,
     proactive_suggestions: 0,
     agent_steps: 0,
+    project_transitions: 0,
   };
 
   const deadline = Date.now() + MAX_TOTAL_SECONDS * 1000;
@@ -147,6 +149,24 @@ Deno.serve(async (_request: Request): Promise<Response> => {
       if (agentsResponse.ok) {
         const agentsBody = await agentsResponse.json();
         summary.agent_steps = agentsBody.advanced ?? 0;
+      } else {
+        summary.failed += 1;
+      }
+    }
+
+    // Long-running projects advance at most one durable action per project.
+    if (remainingMs() > 0) {
+      const projectsPath = "/internal/projects/tick";
+      const projectsHeaders = await signDispatch(SECRET, projectsPath, {}, newNonce());
+      const projectsResponse = await fetch(`${API_URL}${projectsPath}`, {
+        method: "POST",
+        headers: projectsHeaders,
+        body: JSON.stringify({}),
+        signal: AbortSignal.timeout(Math.min(30_000, remainingMs())),
+      });
+      if (projectsResponse.ok) {
+        const projectsBody = await projectsResponse.json();
+        summary.project_transitions = projectsBody.transitions ?? 0;
       } else {
         summary.failed += 1;
       }

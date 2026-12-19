@@ -237,3 +237,12 @@ workflows, goals/projects, automations, calendar conflicts) with their reason
 and a Dismiss action, plus controls for the master switch, categories, quiet
 hours and the daily push cap. Security boundaries stay server-side; the app
 only calls the authenticated API. `ProactiveViewModel` is covered by JVM tests.
+
+## Projects (M14)
+
+Settings → Projects lists durable long-running projects and opens a detail view
+with progress, milestones, tasks, history and controls: create, add manual or
+agent tasks, approve, complete, retry, pause, resume, cancel (confirmed), save a
+note, and verify completion against written criteria with evidence. The backend
+enforces ownership and completion rules; `ProjectsViewModel` is covered by JVM
+tests.

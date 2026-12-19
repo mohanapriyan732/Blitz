@@ -304,6 +304,11 @@ Access to production logs is limited to operators.
   per role and execute only through the ToolGateway (permission, audit, rate
   limit); non-read-only actions are refused and must use the workflow approval
   path. Agent output is validated structured data, never authorization.
+- Long-running projects: every project, milestone, task and event query is
+  owner-scoped from the JWT. The tick uses a fenced lease; tasks can start only
+  agent runs (never arbitrary tools). Project completion requires an explicit
+  user verification with written criteria and a note; the system never claims
+  completion on its own.
 - A registration token belongs to one device row; token rotation detaches it
   from stale rows so another account cannot receive the push.
 - Push acceptance is never treated as user read; `notifications.read_at` only

@@ -38,6 +38,7 @@ import com.blitz.app.ui.screens.MemoryScreen
 import com.blitz.app.ui.screens.NotificationsScreen
 import com.blitz.app.ui.screens.PlannerScreen
 import com.blitz.app.ui.screens.ProactiveScreen
+import com.blitz.app.ui.screens.ProjectsScreen
 import com.blitz.app.ui.screens.SettingsScreen
 
 private data class Destination(val route: String, val label: String, val icon: ImageVector)
@@ -116,6 +117,7 @@ fun BlitzNavHost(
             composable("integrations") { IntegrationsScreen(container) }
             composable("planner") { PlannerScreen(container) }
             composable("proactive") { ProactiveScreen(container) }
+            composable("projects") { ProjectsScreen(container) }
             composable("settings") {
                 SettingsScreen(
                     container = container,
@@ -124,6 +126,7 @@ fun BlitzNavHost(
                     onOpenIntegrations = { navController.navigate("integrations") },
                     onOpenPlanner = { navController.navigate("planner") },
                     onOpenProactive = { navController.navigate("proactive") },
+                    onOpenProjects = { navController.navigate("projects") },
                     onRequestNotificationPermission = onRequestNotificationPermission,
                 )
             }

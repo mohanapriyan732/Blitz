@@ -338,6 +338,23 @@ Agents cannot execute tools directly, add agents or change the graph. External
 actions that need approval stay in the durable workflow path. A run survives
 process restarts because the checkpoint is in PostgreSQL.
 
+### 5.10 Long-running projects (M14)
+
+```
+API -> projects / milestones / tasks / events (PostgreSQL)
+Edge tick -> signed /internal/projects/tick
+  -> claim project (fenced lease), bounded batch
+  -> sync running agent-backed tasks
+  -> dependency promotion / blocking, approval gates
+  -> start at most one eligible agent task
+  -> persist checkpoint + event, release lease
+User -> approve / complete / retry / pause / resume / cancel / verify
+```
+
+Project state survives restarts; progress is bounded and never runs in an
+in-memory worker. Agent-backed tasks reuse M13 runs, which in turn use the M4A
+gateway. Verification is explicit and records the user's note.
+
 ### 5.4 Conversation engine (M3)
 
 The implemented path is a typed service pipeline, not yet a multi-agent graph:

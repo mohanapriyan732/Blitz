@@ -43,6 +43,8 @@ import com.blitz.app.planning.ApiPlanningRepository
 import com.blitz.app.planning.PlanningRepository
 import com.blitz.app.proactive.ApiProactiveRepository
 import com.blitz.app.proactive.ProactiveRepository
+import com.blitz.app.projects.ApiProjectsRepository
+import com.blitz.app.projects.ProjectsRepository
 import com.blitz.app.notifications.ApiNotificationRepository
 import com.blitz.app.notifications.NotificationRepository
 import com.blitz.app.push.AndroidPushNotifier
@@ -108,6 +110,7 @@ class AppContainer(context: Context) {
     val integrations: IntegrationRepository = ApiIntegrationRepository(api)
     val planning: PlanningRepository = ApiPlanningRepository(api)
     val proactive: ProactiveRepository = ApiProactiveRepository(api)
+    val projects: ProjectsRepository = ApiProjectsRepository(api)
     val notifications: NotificationRepository = ApiNotificationRepository(api)
     val pushPreferences: NotificationPreferencesRepository =
         ApiNotificationPreferencesRepository(api)

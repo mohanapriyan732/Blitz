@@ -662,6 +662,127 @@ class AgentTickResponse(ContractModel):
     failed: int = 0
 
 
+# ---------------------------------------------------------------------------
+# Long-running projects (M14)
+# ---------------------------------------------------------------------------
+
+
+class ProjectCreate(ContractModel):
+    title: str = Field(min_length=1, max_length=200)
+    goal: str = Field(min_length=3, max_length=2_000)
+    constraints: list[str] = Field(default_factory=list, max_length=20)
+    completion_criteria: str = Field(default="", max_length=2_000)
+
+
+class ProjectUpdate(ContractModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    goal: str | None = Field(default=None, min_length=3, max_length=2_000)
+    constraints: list[str] | None = Field(default=None, max_length=20)
+    completion_criteria: str | None = Field(default=None, max_length=2_000)
+
+
+class ProjectMilestoneCreate(ContractModel):
+    title: str = Field(min_length=1, max_length=200)
+    completion_criteria: str = Field(default="", max_length=2_000)
+
+
+class ProjectTaskCreate(ContractModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=4_000)
+    kind: Literal["manual", "agent"] = "manual"
+    milestone_id: uuid.UUID | None = None
+    depends_on: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    requires_approval: bool = False
+    max_attempts: int = Field(default=3, ge=1, le=5)
+
+
+class ProjectTaskNote(ContractModel):
+    note: str = Field(default="", max_length=1_000)
+
+
+class ProjectVerifyRequest(ContractModel):
+    note: str = Field(min_length=1, max_length=1_000)
+
+
+class ProjectNoteCreate(ContractModel):
+    detail: str = Field(min_length=1, max_length=2_000)
+
+
+class ProjectTaskResponse(ContractModel):
+    id: uuid.UUID
+    milestone_id: uuid.UUID | None = None
+    title: str
+    description: str
+    kind: str
+    status: str
+    depends_on: list[uuid.UUID] = Field(default_factory=list)
+    agent_run_id: uuid.UUID | None = None
+    workflow_id: uuid.UUID | None = None
+    requires_approval: bool
+    approved_at: datetime | None = None
+    attempt_count: int
+    max_attempts: int
+    last_error: str | None = None
+    completion_note: str | None = None
+    completed_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectMilestoneResponse(ContractModel):
+    id: uuid.UUID
+    title: str
+    sequence: int
+    status: str
+    completion_criteria: str
+    completed_at: datetime | None = None
+    created_at: datetime
+
+
+class ProjectEventResponse(ContractModel):
+    id: uuid.UUID
+    kind: str
+    actor: str
+    task_id: uuid.UUID | None = None
+    detail: str
+    created_at: datetime
+
+
+class ProjectSummary(ContractModel):
+    total_tasks: int = 0
+    completed_tasks: int = 0
+    running_tasks: int = 0
+    blocked_tasks: int = 0
+    failed_tasks: int = 0
+    waiting_tasks: int = 0
+    pending_tasks: int = 0
+    progress_percent: int = 0
+    next_task: str | None = None
+
+
+class ProjectResponse(ContractModel):
+    id: uuid.UUID
+    title: str
+    goal: str
+    constraints: list[str] = Field(default_factory=list)
+    status: str
+    completion_criteria: str
+    verification_note: str | None = None
+    verified_at: datetime | None = None
+    summary: ProjectSummary = Field(default_factory=ProjectSummary)
+    milestones: list[ProjectMilestoneResponse] = Field(default_factory=list)
+    tasks: list[ProjectTaskResponse] = Field(default_factory=list)
+    events: list[ProjectEventResponse] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+    finished_at: datetime | None = None
+
+
+class ProjectTickResponse(ContractModel):
+    claimed: int = 0
+    transitions: int = 0
+
+
 class DeviceCommandCreate(ContractModel):
     device_id: uuid.UUID
     tool_id: str = Field(min_length=1, max_length=100)

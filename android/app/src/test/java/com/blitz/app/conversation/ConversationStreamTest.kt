@@ -153,6 +153,32 @@ private data class FakeApi(val sse: String, val errorCode: Int? = null) : BlitzA
     override suspend fun updateProactivePreferences(
         body: com.blitz.app.data.model.ProactivePreferencesUpdate,
     ) = TODO()
+    override suspend fun projects(limit: Int, offset: Int) =
+        response(Page<com.blitz.app.data.model.Project>())
+    override suspend fun project(id: String) = TODO()
+    override suspend fun createProject(body: com.blitz.app.data.model.ProjectCreateRequest) = TODO()
+    override suspend fun addProjectTask(
+        id: String,
+        body: com.blitz.app.data.model.ProjectTaskRequest,
+    ) = TODO()
+    override suspend fun approveProjectTask(id: String, taskId: String) = TODO()
+    override suspend fun completeProjectTask(
+        id: String,
+        taskId: String,
+        body: com.blitz.app.data.model.ProjectTaskNote,
+    ) = TODO()
+    override suspend fun retryProjectTask(id: String, taskId: String) = TODO()
+    override suspend fun pauseProject(id: String) = TODO()
+    override suspend fun resumeProject(id: String) = TODO()
+    override suspend fun cancelProject(id: String) = TODO()
+    override suspend fun verifyProject(
+        id: String,
+        body: com.blitz.app.data.model.ProjectVerifyRequest,
+    ) = TODO()
+    override suspend fun addProjectNote(
+        id: String,
+        body: com.blitz.app.data.model.ProjectNoteRequest,
+    ) = TODO()
 }
 
 private fun voidResponse(): Response<Void> = Response.success(null)

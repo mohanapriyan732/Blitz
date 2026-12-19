@@ -36,6 +36,7 @@ fun SettingsScreen(
     onOpenIntegrations: () -> Unit,
     onOpenPlanner: () -> Unit,
     onOpenProactive: () -> Unit,
+    onOpenProjects: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -70,6 +71,7 @@ fun SettingsScreen(
         TextButton(onClick = onOpenIntegrations) { Text("Integrations") }
         TextButton(onClick = onOpenPlanner) { Text("Plan a task") }
         TextButton(onClick = onOpenProactive) { Text("Proactive suggestions") }
+        TextButton(onClick = onOpenProjects) { Text("Projects") }
 
         Text("Push notifications", style = MaterialTheme.typography.titleMedium)
         if (!notificationsEnabled) {

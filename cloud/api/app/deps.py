@@ -13,6 +13,7 @@ from app.errors import ApiError, ErrorCode
 from app.integrations.service import IntegrationService
 from app.planning.service import PlanningService
 from app.proactive.service import ProactiveService
+from app.projects.service import ProjectService
 from app.services.memory import MemoryService
 from app.services.push import PushService
 from app.tools.gateway import ToolGateway
@@ -92,6 +93,16 @@ def get_agent_orchestrator(request: Request) -> AgentOrchestrator:
 
 
 AgentOrchestratorDep = Annotated[AgentOrchestrator, Depends(get_agent_orchestrator)]
+
+
+def get_project_service(request: Request) -> ProjectService:
+    service = getattr(request.app.state, "project_service", None)
+    if service is None:
+        raise ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "Project service is not configured.")
+    return service
+
+
+ProjectServiceDep = Annotated[ProjectService, Depends(get_project_service)]
 
 
 def get_tool_registry(request: Request) -> ToolRegistry:

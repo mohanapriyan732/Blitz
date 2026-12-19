@@ -25,6 +25,7 @@ from app.llm import ProviderRouter, build_provider_router
 from app.middleware import register_middlewares
 from app.planning.service import PlanningService
 from app.proactive.service import ProactiveService
+from app.projects.service import ProjectService
 from app.rate_limit import InMemoryFixedWindowRateLimiter, RateLimiter
 from app.routers import (
     agent_runs,
@@ -42,6 +43,7 @@ from app.routers import (
     notifications,
     plans,
     proactive,
+    projects,
     system,
     tools,
     workflows,
@@ -209,6 +211,15 @@ def create_app(
             and memory_service is not None
             else None
         )
+        app.state.project_service = (
+            ProjectService(
+                db=db,
+                settings=resolved,
+                orchestrator=app.state.agent_orchestrator,
+            )
+            if resolved is not None
+            else None
+        )
         app.state.scheduler = (
             SchedulerService(db=db, settings=resolved, notifier=notification_service)
             if resolved is not None and notification_service is not None
@@ -274,6 +285,7 @@ def create_app(
     app.include_router(plans.router)
     app.include_router(proactive.router)
     app.include_router(agent_runs.router)
+    app.include_router(projects.router)
     app.include_router(device_commands.router)
     return app
 

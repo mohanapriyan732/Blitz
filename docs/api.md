@@ -337,6 +337,26 @@ through the tool gateway, and non-read-only actions are refused in favour of the
 workflow approval path. The graph is server-controlled, so agent output can
 never add agents or loop delegation.
 
+### Long-running projects (M14)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/v1/projects` | Create a project with goal, constraints and completion criteria. |
+| GET | `/v1/projects` | The caller's projects with progress summaries, paginated. |
+| GET | `/v1/projects/{id}` | Full project: milestones, tasks, history and summary. |
+| PATCH | `/v1/projects/{id}` | Edit title/goal/constraints/criteria while open. |
+| POST | `/v1/projects/{id}/pause`, `/resume`, `/cancel` | Lifecycle controls. |
+| POST | `/v1/projects/{id}/verify` | User confirms written criteria with a note. Never inferred. |
+| POST | `/v1/projects/{id}/milestones` | Add a milestone. |
+| POST | `/v1/projects/{id}/tasks` | Add a task (`manual` or `agent`, dependencies, approval flag). |
+| POST | `/v1/projects/{id}/tasks/{task}/approve`, `/complete`, `/retry` | Task interventions. |
+| POST | `/v1/projects/{id}/notes` | Append durable project memory. |
+
+The signed `/internal/projects/tick` advances at most one durable action per
+project: it synchronizes agent-backed tasks, promotes or blocks tasks by
+dependency, enforces approval gates, and starts at most one eligible agent task.
+Projects are never auto-completed; `verify` is an explicit user act.
+
 ### Tools (M4A)
 
 | Method | Path | Description |

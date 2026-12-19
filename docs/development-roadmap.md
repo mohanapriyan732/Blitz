@@ -310,7 +310,14 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M14** (pending review) - long-running autonomous projects.
+Next: **M15** (pending review) - advanced voice.
+
+M14 outcome: durable long-running projects - owner-scoped project/milestone/
+task/event schema, persistent dependency graph, approval gates, agent-backed
+tasks reusing M13 runs, fenced-lease bounded ticks, pause/resume/cancel, notes
+as project memory, explicit criteria-based verification, Android project
+management UI and no auto-completion claims. Verified with real-PostgreSQL
+backend tests and Android JVM tests; no device validation was performed.
 
 M13 outcome: durable multi-agent orchestration - fixed server-controlled
 planning/research/analysis/verification graph, typed agent outputs, per-role

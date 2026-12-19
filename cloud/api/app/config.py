@@ -94,6 +94,10 @@ class Settings:
     agent_lease_seconds: int = 120
     agent_memory_limit: int = 3
 
+    # Long-running projects (M14).
+    project_batch_size: int = 5
+    project_lease_seconds: int = 180
+
     # Google Calendar / Gmail integration (M10). Server-only.
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""
@@ -192,6 +196,8 @@ def get_settings() -> Settings:
         agent_max_output_tokens=_int_env("AGENT_MAX_OUTPUT_TOKENS", 2_400),
         agent_lease_seconds=_int_env("AGENT_LEASE_SECONDS", 120),
         agent_memory_limit=_int_env("AGENT_MEMORY_LIMIT", 3),
+        project_batch_size=_int_env("PROJECT_BATCH_SIZE", 5),
+        project_lease_seconds=_int_env("PROJECT_LEASE_SECONDS", 180),
         google_oauth_client_id=os.getenv("GOOGLE_OAUTH_CLIENT_ID", ""),
         google_oauth_client_secret=os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", ""),
         google_oauth_redirect_uri=os.getenv("GOOGLE_OAUTH_REDIRECT_URI", ""),

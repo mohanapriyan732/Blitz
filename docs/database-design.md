@@ -612,6 +612,19 @@ and the daily cap allow it. Dismissal is user-scoped.
 
 The graph is stored server-side; agent output cannot modify it. Tool results record only allowlisted, gateway-mediated calls. A `sent`/`succeeded` step is not proof that a tool action happened outside the gateway audit trail.
 
+#### `projects`, `project_milestones`, `project_tasks`, `project_events` (M14)
+
+| Table | Purpose | Key constraints |
+|---|---|---|
+| `projects` | Durable project with goal, constraints, criteria, lease and checkpoint | `UQ (id, user_id)`, status CHECK, owner-only RLS select, service writes |
+| `project_milestones` | Ordered milestones per project | `UQ (id, project_id)`, `UQ (project_id, sequence)`, composite owner FK |
+| `project_tasks` | Persistent task graph (`manual`/`agent`) | status CHECK, dependency UUID array validated in the service, optional agent run/workflow, approval flag |
+| `project_events` | Append-only project memory and execution history | kind/actor CHECK, composite owner FK, owner-only RLS select |
+
+Completion is never inferred: the project becomes `completed` only through the
+authenticated `verify` action after every task is terminal and written criteria
+exist. Tasks and history are retained after cancellation.
+
 #### `provider_usage`
 | Column | Type | Notes |
 |---|---|---|
