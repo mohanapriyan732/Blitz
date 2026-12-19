@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.blitz.app.AppContainer
 import com.blitz.app.data.model.Conversation
 import com.blitz.app.data.model.Message
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +31,7 @@ class AssistantViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(AssistantUiState())
     val state: StateFlow<AssistantUiState> = _state.asStateFlow()
+    private var streamJob: Job? = null
 
     fun loadConversations() = viewModelScope.launch {
         _state.value = _state.value.copy(isLoading = true, error = null)
@@ -132,6 +134,17 @@ class AssistantViewModel(
         }
     }
 
+    /** Stops the in-flight reply; partial streamed text is discarded. */
+    fun cancelResponse() {
+        streamJob?.cancel()
+        streamJob = null
+        _state.value = _state.value.copy(
+            isStreaming = false,
+            streamingText = "",
+            retry = null,
+        )
+    }
+
     fun retry() {
         if (_state.value.isStreaming) return
         val context = _state.value.retry ?: return
@@ -156,7 +169,7 @@ class AssistantViewModel(
             error = null,
             retry = null,
         )
-        viewModelScope.launch {
+        streamJob = viewModelScope.launch {
             container.conversations.streamChat(conversationId, text, clientId)
                 .catch { emit(ChatEvent.Failure(com.blitz.app.core.AppResult.Failure(it.message ?: "Stream failed"))) }
                 .collect { event ->

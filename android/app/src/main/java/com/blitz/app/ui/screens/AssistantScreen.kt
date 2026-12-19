@@ -39,7 +39,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.blitz.app.AppContainer
 import com.blitz.app.conversation.AssistantViewModel
 import com.blitz.app.data.model.Message
+import com.blitz.app.voice.SpeechChunker
 import com.blitz.app.voice.SpeechController
+import com.blitz.app.voice.SpeechState
 import com.blitz.app.voice.VoiceController
 import com.blitz.app.voice.VoiceState
 
@@ -55,11 +57,18 @@ fun AssistantScreen(container: AppContainer) {
     val listState = rememberLazyListState()
     val settings = remember { com.blitz.app.settings.SettingsStore(container.androidContext()) }
     val voiceReplies by settings.voiceRepliesFlow.collectAsState(initial = false)
+    val speechRate by settings.speechRateFlow.collectAsState(initial = 1.0f)
+    val speechLanguage by settings.speechLanguageFlow.collectAsState(initial = "")
     var lastSpokenId by remember { mutableStateOf<String?>(null) }
+    val chunker = remember { SpeechChunker() }
+    var spokenUpTo by remember { mutableStateOf(0) }
+    var streamedSpeech by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> if (granted) voice.start() }
+    ) { granted ->
+        if (granted) voice.start(speechLanguage.ifBlank { null })
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -78,11 +87,42 @@ fun AssistantScreen(container: AppContainer) {
     LaunchedEffect(voiceState) {
         if (voiceState is VoiceState.Result) draft = (voiceState as VoiceState.Result).text
     }
+    LaunchedEffect(speechLanguage, speechRate) {
+        speech.configure(speechLanguage.ifBlank { null }, speechRate)
+    }
+    // Stream spoken replies sentence by sentence while SSE text arrives.
+    LaunchedEffect(state.streamingText, state.isStreaming, voiceReplies) {
+        if (!voiceReplies) return@LaunchedEffect
+        if (state.streamingText.length < spokenUpTo) {
+            // A new stream started: reset the chunker and the cursor.
+            spokenUpTo = 0
+            chunker.flush()
+        }
+        if (state.streamingText.length > spokenUpTo) {
+            val delta = state.streamingText.substring(spokenUpTo)
+            spokenUpTo = state.streamingText.length
+            val chunks = chunker.append(delta)
+            if (chunks.isNotEmpty()) streamedSpeech = true
+            chunks.forEach(speech::enqueue)
+        }
+        if (!state.isStreaming) {
+            val tail = chunker.flush()
+            if (tail != null) {
+                streamedSpeech = true
+                speech.enqueue(tail)
+            }
+        }
+    }
     LaunchedEffect(state.messages, voiceReplies) {
         val latest = state.messages.lastOrNull { it.role == "assistant" }
         if (voiceReplies && latest != null && latest.id != lastSpokenId) {
             lastSpokenId = latest.id
-            speech.speak(latest.content)
+            // Streaming already spoke it; never repeat the whole reply.
+            if (streamedSpeech) {
+                streamedSpeech = false
+            } else {
+                speech.speak(latest.content)
+            }
         }
     }
 
@@ -154,8 +194,13 @@ fun AssistantScreen(container: AppContainer) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Button(
                 onClick = {
-                    if (voiceState is VoiceState.Listening) voice.stop()
-                    else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    if (voiceState is VoiceState.Listening) {
+                        voice.stop()
+                    } else {
+                        // Barge-in: speaking stops as soon as the user talks.
+                        speech.stop()
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
                 },
                 enabled = voice.supported,
             ) {
@@ -165,10 +210,36 @@ fun AssistantScreen(container: AppContainer) {
             TextButton(onClick = {
                 val text = state.messages.lastOrNull { it.role == "assistant" }?.content
                 if (!text.isNullOrBlank()) speech.speak(text)
-            }) { Text(if (speechState is com.blitz.app.voice.SpeechState.Speaking) "Stop speech" else "Speak reply") }
+            }) { Text(if (speechState is SpeechState.Speaking) "Stop speech" else "Speak reply") }
+            if (state.isStreaming) {
+                TextButton(onClick = {
+                    speech.stop()
+                    vm.cancelResponse()
+                }) { Text("Cancel response") }
+            }
         }
+        val voiceStatus = when {
+            voiceState is VoiceState.Listening -> "Listening…"
+            voiceState is VoiceState.Partial -> "Listening: ${(voiceState as VoiceState.Partial).text}"
+            voiceState is VoiceState.Processing -> "Processing speech…"
+            speechState is SpeechState.Speaking -> "Speaking…"
+            state.isStreaming -> "Thinking…"
+            else -> null
+        }
+        voiceStatus?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        Text(
+            if (voice.usesOnDeviceRecognition) {
+                "Speech recognition prefers on-device processing"
+            } else {
+                "Speech recognition may use the device's speech service"
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
         if (voiceState is VoiceState.Error) {
             Text((voiceState as VoiceState.Error).message, color = MaterialTheme.colorScheme.error)
+        }
+        if (speechState is SpeechState.Error) {
+            Text((speechState as SpeechState.Error).message, color = MaterialTheme.colorScheme.error)
         }
         if (!voice.supported) Text("Voice input is not supported on this device", style = MaterialTheme.typography.bodyMedium)
         if (state.isLoading) CircularProgressIndicator(modifier = Modifier.padding(8.dp))

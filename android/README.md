@@ -90,6 +90,18 @@ deactivated through `DELETE /v1/devices/{id}` before local data is cleared.
 
 - Push-to-talk only; no always-listening microphone or wake word.
 - `RECORD_AUDIO` is requested when the user starts listening.
+- `VoiceController` requests language hints, prefers on-device recognition when
+  the platform offers it (`SpeechRecognizer.isOnDeviceRecognitionAvailable`,
+  API 31+) and reports whether recognition is on-device or may use the device's
+  speech service. Turn-detection silence hints are best effort: the recognizer
+  may ignore them.
+- `SpeechController` streams replies sentence by sentence while SSE text
+  arrives (`SpeechChunker`), queues utterances, and supports stop/barge-in.
+- Starting to listen stops speech. "Stop speech" and "Cancel response" are
+  explicit controls; the text chat stays fully functional if voice fails.
+- Voice settings (spoken replies, language tag, speech rate) live in Settings.
+- `VoiceSessionMachine` and `SpeechChunker` are pure and covered by JVM tests.
+  Real microphone/TTS behavior was not tested on a device.
 - Recognized text is placed in an editable field for review before sending.
 - TextToSpeech reads replies when the preference is enabled, with stop control.
 

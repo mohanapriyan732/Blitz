@@ -355,6 +355,14 @@ Project state survives restarts; progress is bounded and never runs in an
 in-memory worker. Agent-backed tasks reuse M13 runs, which in turn use the M4A
 gateway. Verification is explicit and records the user's note.
 
+### 5.11 Voice (M15)
+
+Android-only: push-to-talk recognition (never always-on) feeds the same text
+message pipeline, while SSE reply text is chunked into sentences for queued TTS.
+Barge-in stops speech when listening starts. Locale and rate are user settings.
+Recognition may be on-device or the device speech service; the UI states which
+is known. Voice failures never block text chat.
+
 ### 5.4 Conversation engine (M3)
 
 The implemented path is a typed service pipeline, not yet a multi-agent graph:

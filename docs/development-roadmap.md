@@ -310,7 +310,15 @@ No dependencies were installed during M0 (deliberately).
 
 ## 8. Recommended next milestone
 
-Next: **M15** (pending review) - advanced voice.
+Next: **M16** (pending review) - security, privacy and production hardening.
+
+M15 outcome: advanced voice on the local stack - explicit push-to-talk state
+machine with barge-in/interrupt/cancel, streaming sentence-chunked TTS over SSE,
+stop-speech and cancel-response controls, locale and speech-rate settings,
+on-device preference with honest local-vs-device-service reporting, natural
+turn-detection hints, truthful state indicators and failure isolation so text
+chat keeps working. Verified with Android JVM tests; no device microphone or
+TTS validation was possible.
 
 M14 outcome: durable long-running projects - owner-scoped project/milestone/
 task/event schema, persistent dependency graph, approval gates, agent-backed
